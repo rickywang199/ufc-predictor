@@ -94,15 +94,9 @@ export async function parseFightDetails(url: string): Promise<FightDetail []> {
 
 
     for (const fightUrl of fightUrls){
-        let temp = 0
-        //gets individuals fights in each event
         const $ = await fetchPage(fightUrl)
 
         const fighterName: string [] = []
-        $('hr.b-content__title').each((_,el) => {
-            const eventName = $(el).text().trim() 
-        })
-
         $('a.b-link.b-fight-details__person-link').each((_,el) => {
             fighterName.push($(el).text().trim())
         })

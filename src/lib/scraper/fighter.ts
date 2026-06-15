@@ -17,6 +17,7 @@ export function generateAlphabeticalUrlFighter(): string []{
     return listOfAlphabeticalUrls
 }
 
+
 // gets the fighter basic info: firstname, lastname, nickname, URL
 export async function parseFighterDetails(listOfAlphabeticalUrls: string[]): Promise<[string, string, string, string][]>{
 
@@ -100,4 +101,13 @@ export async function parseFighterTott(fighterDetails: [string, string, string, 
     }
     return fighters
 }
+
+// get overall fighterstats
+// already have fighter stance
+// set the fighter class into styles
+
+// after, get fighter's each fight stat - and record the winrate against opponent style and stance, height, reach , weight. 
+
+// record stats vs ortho, vs southpaw, punches, takedown defenses ... and records
+// and vs their styles,                 "                                        "
 
