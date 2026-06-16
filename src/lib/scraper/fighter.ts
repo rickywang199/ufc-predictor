@@ -5,7 +5,8 @@ import { fetchPage } from "./utils";
 
 // i need a fetch for the http://ufcstats.com/statistics/fighters?char= ,  this is fighter tale of the tape or details
 
-// gets all the URLs for fighters from A-Z
+// Generates 26 ufcstats fighter listing URLs, one per letter A-Z.
+// Each URL returns all fighters whose last name starts with that letter.
 export function generateAlphabeticalUrlFighter(): string []{
     const listOfAlphabeticalUrls: string [] = [];
 
@@ -18,7 +19,9 @@ export function generateAlphabeticalUrlFighter(): string []{
 }
 
 
-// gets the fighter basic info: firstname, lastname, nickname, URL
+// Scrapes each alphabetical fighter listing page and extracts each fighter's
+// first name, last name, nickname, and profile URL.
+// Returns an array of tuples: [firstName, lastName, nickname, url]
 export async function parseFighterDetails(listOfAlphabeticalUrls: string[]): Promise<[string, string, string, string][]>{
 
     // const allFighterDetails: Fighter [] = []
@@ -66,7 +69,9 @@ class FighterClass {
   ) {}
 }
 
-// gets the fighter basic stats: Height, Weight, Reach, Stance, DOB
+// Visits each fighter's individual profile page and scrapes their tale of the tape:
+// name, record, height, weight, reach, stance, and date of birth.
+// Returns an array of FighterClass instances.
 export async function parseFighterTott(fighterDetails: [string, string, string, string][]): Promise<FighterClass[]>{
     const fighters: FighterClass[] = []
 

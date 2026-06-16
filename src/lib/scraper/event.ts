@@ -15,16 +15,10 @@ interface FightDetail {
     fightUrl: string
 }
 
-// interface FullFightCardDetail{
-//     eventName:string
-//     eventUrl: string
-//     date: Date
-//     location: string
-//     fightDetails: FightDetail []
-// }
 
 
-// gets the basic event details
+// Scrapes the ufcstats completed events listing page and returns all events
+// with their name, URL, date, location, and the full fight card for each event.
 export async function parseEventDetails(url: string): Promise<EventDetail[]>{
 
     const eventNames: string[] = []
@@ -68,18 +62,22 @@ export async function parseEventDetails(url: string): Promise<EventDetail[]>{
             location: slicedEventLocation[i],
             fightDetails: fightCardDetails,
         })
-        // console.log(JSON.stringify(events, null, 2))
+        console.log(JSON.stringify(events, null, 2))
     }
     return events
 }
 
-//implement getting fight details, this will pull details for single event, gets URL and who vs who
+
+
+// Given a single event URL, scrapes all individual fight URLs from the fight card
+// and visits each fight page to get the two fighter names.
+// Returns an array of FightDetail with the matchup name ("Fighter1 vs. Fighter2") and fight URL.
 export async function parseFightDetails(url: string): Promise<FightDetail []> {
     const fightUrls: string[] = []
 
     const $ = await fetchPage(url)
 
-    const fightRows = $('tr.b-fight-details__table-row.b-fight-details__table-row__hover.js-fight-details-click').toArray()
+    // const fightRows = $('tr.b-fight-details__table-row.b-fight-details__table-row__hover.js-fight-details-click').toArray()
 
     $('tr.b-fight-details__table-row.b-fight-details__table-row__hover.js-fight-details-click').each((_,el) => {
         const dataLink = $(el).attr('data-link')

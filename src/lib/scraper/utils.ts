@@ -1,17 +1,17 @@
 import { CheerioAPI } from 'cheerio';
 import * as cheerio from 'cheerio';
-import axios from 'axios';
+import { chromium } from 'playwright';
 
-
-
-
-// gets the html structure of the url requested
+// Launches a headless Chromium browser, navigates to the given URL,
+// waits for the page to fully load (including JS challenges like Cloudflare),
+// then returns the rendered HTML wrapped in a Cheerio instance for parsing.
 export async function fetchPage(url: string): Promise<CheerioAPI>{
-
-    const res = await axios.get(url)
-    const html = res.data
+    const browser = await chromium.launch()
+    const page = await browser.newPage()
+    await page.goto(url, { waitUntil: 'networkidle' })
+    const html = await page.content()
+    await browser.close()
     const $ = cheerio.load(html)
-
     return $
 }
 
