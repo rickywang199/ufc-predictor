@@ -1,6 +1,7 @@
 import { fetchPage } from "./utils";
 import { generateAlphabeticalUrlFighter, parseFighterDetails,parseFighterTott } from "./fighter";
 import { parseEventDetails, parseFightDetails } from "./event";
+import { parseFigherStats } from "./stat";
 
 
 
@@ -17,10 +18,12 @@ async function main(){
     // console.log(results.slice(0, 10)) // just show first 5 fighters
     // const temp = await parseFighterTott(results.splice(0,10))
     // console.log(temp)
-    console.time("parseEventDetails")
-    const temp2 = await parseEventDetails(url)
-    console.log(temp2)
-    console.timeEnd("parseEventDetails")
+    // console.time("parseEventDetails")
+    // const temp2 = await parseEventDetails(url)
+    // console.log(temp2)
+    // console.timeEnd("parseEventDetails")
+    const temp3 = await parseFigherStats('http://ufcstats.com/event-details/48544433372ecfa6')
+    // console.log(temp3)
 
 }
 
