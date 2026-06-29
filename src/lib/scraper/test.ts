@@ -1,7 +1,7 @@
 import { fetchPage } from "./utils";
 import { generateAlphabeticalUrlFighter, parseFighterDetails,parseFighterTott } from "./fighter";
 import { parseEventDetails, parseFightDetails } from "./event";
-import { parseFigherStats } from "./stat";
+import { parseFighterStats } from "./stat";
 
 
 
@@ -22,8 +22,12 @@ async function main(){
     // const temp2 = await parseEventDetails(url)
     // console.log(temp2)
     // console.timeEnd("parseEventDetails")
-    const temp3 = await parseFigherStats('http://ufcstats.com/event-details/48544433372ecfa6')
-    // console.log(temp3)
+    const temp3 = await parseFighterStats('http://ufcstats.com/event-details/48544433372ecfa6')
+    console.log(temp3)
+    // console.log('*'.repeat(30))
+    // const temp4 = await parseFighterStats('http://ufcstats.com/event-details/c8661e204c66f325')
+    // console.log(temp4)
+
 
 }
 

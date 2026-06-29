@@ -1,7 +1,7 @@
 import { fetchPage } from "./utils";
 
 
-const url = "http://ufcstats.com/statistics/events/completed?page=all"
+// const url = "http://ufcstats.com/statistics/events/completed?page=all"
 
 interface EventDetail{
     eventName: string
@@ -19,7 +19,7 @@ interface FightDetail {
 
 // Scrapes the ufcstats completed events listing page and returns all events
 // with their name, URL, date, location, and the full fight card for each event.
-export async function parseEventDetails(url: string): Promise<EventDetail[]>{
+export async function parseEventDetails(url: string = "http://ufcstats.com/statistics/events/completed?page=all"): Promise<EventDetail[]>{
 
     const eventNames: string[] = []
     const eventUrls: string[] = []

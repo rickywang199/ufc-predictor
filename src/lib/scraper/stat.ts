@@ -1,43 +1,9 @@
 import { fetchPage } from "./utils";
-import { parseEventDetails ,parseFightDetails } from "./event";
-import { fightStatus } from "@prisma/client";
-import { stat } from "fs";
-
-
-// Striking (PerStrikingStats)                                                                                                                                     
-//   - kd — knockdowns                                                                                                                                               
-//   - sigStr — significant strikes landed                                                                                                                           
-//   - sigStrPct — significant strike accuracy %                                                                                                                     
-//   - totalStr — total strikes landed                                                                                                                               
-//   - headStr — head strikes landed                                                                                                                                 
-//   - bodyStr — body strikes landed                                                                                                                                 
-//   - legStr — leg strikes landed                                                                                                                                   
-//   - distanceStr — distance strikes landed                                                                                                                         
-//   - clinchStr — clinch strikes landed    
-//   - groundStr — ground strikes landed                                                                                                                             
-//   - sigStrAbs — significant strikes absorbed                                                                                                                    
-//   - sigStrAbsorbedPct — sig strikes absorbed %                                                                                                                    
-//   - headAbs — head strikes absorbed                                                                                                                               
-//   - bodyAbs — body strikes absorbed       
-//   - legAbs — leg strikes absorbed                                                                                                                                 
-//   - kdReceived — knockdowns received                                                                                                                              
-   
-//   Grappling (PerGrapplingStats)                                                                                                                                   
-//   - td — takedowns landed                                                                                                                                       
-//   - tdPct — takedown accuracy %                                                                                                                                   
-//   - subAtt — submission attempts                                                                                                                                  
-//   - reversals — reversals                     
-//   - controlTimeSec — control time in seconds                                                                                                                      
-//   - tdAbsorbed — takedowns absorbed                                                                                                                             
-//   - tdDefPct — takedown defense %                                                                                                                                 
-//   - subAttReceived — submission attempts received
-//   - reversalsGiven — reversals given                                                                                                                              
-//   - timeControlled — time controlled (seconds)    
 
 interface PerStrikingStats {                                                                                                                                  
       kd: number                                                                                                                                                  
       sigStr: number                                                                                                                                              
-      sigStrPct: number                                                                                                                                           
+      sigStrPct: number | null                                                                                                                                           
       totalStr: number                                                                                                                                            
       headStr: number                                                                                                                                             
       bodyStr: number                                                                                                                                             
@@ -47,7 +13,7 @@ interface PerStrikingStats {
       groundStr: number
       //defensive stats
       sigStrAbs: number
-      sigStrAbsorbedPct: number               
+      sigStrAbsorbedPct: number | null               
       headAbs: number                     
       bodyAbs: number
       legAbs: number                                                                                                                                              
@@ -56,31 +22,34 @@ interface PerStrikingStats {
                                                                                                                                                                 
 interface PerGrapplingStats {
       td: number
-      tdPct: number
-      subAtt: number                          
-      reversals: number                   
+      tdPct: number | null
+      subAtt: number
+      reversals: number
       controlTimeSec: number
       //defensive stats
-      tdAbsorbed: number                                                                                                                                          
-      tdDefPct: number
-      subAttReceived: number                                                                                                                                      
-      reversalsGiven: number                                                                                                                                    
+      tdAbsorbed: number
+      tdDefPct: number | null
+      subAttReceived: number
+      reversalsGiven: number
       timeControlled: number
     }
 
-interface FightStats{
+export interface FightStats{
     fighterName: string
     strikingStats: PerStrikingStats
     grapplingStats: PerGrapplingStats
 }
 
 
-export async function parseFigherStats(fightUrls: string): Promise<[FightStats,FightStats][]>{
+export async function parseFighterStats(fightUrls: string): Promise<[FightStats,FightStats][]>{
 //go into each fight url and scrape the fight stats for each fighter and return it as an array of FightStats
 
     // Helper functions to parse specific stat formats
-    const parseLanded = (val: string) => parseInt(val.split(' of ')[0]);
-    const parsePct = (val: string) => {const temp = parseFloat(val.replace('%', '')); return temp/100;};
+    const parseLanded = (val: string) => {return parseInt(val.split(' of ')[0])};
+    const parsePct = (val: string): number | null => 
+                                    {if (val === '---') return null; 
+                                        const temp = parseFloat(val.replace('%', '')); return temp/100;
+                                }
     const parseTime = (val: string) => {
         const [minutes, seconds] = val.split(':').map(Number);
         return minutes * 60 + seconds;        
@@ -95,9 +64,6 @@ export async function parseFigherStats(fightUrls: string): Promise<[FightStats,F
         const dataLink = $(el).attr('data-link')
         if (dataLink){
             statUrl.push(dataLink)
-        }
-        else{
-            let statUrl = ''
         }
     })
 
@@ -135,6 +101,7 @@ export async function parseFigherStats(fightUrls: string): Promise<[FightStats,F
             });   
 
         // creates a FightStats object for each fighter using the statPair mapping
+        const oppTdPct1 = parsePct(statPair['Td %'][1])
         const fighter1Stats: FightStats = {
             fighterName: statPair['Fighter'][0],
             strikingStats: {
@@ -156,19 +123,20 @@ export async function parseFigherStats(fightUrls: string): Promise<[FightStats,F
                 kdReceived: parseInt(statPair['KD'][1]),
             },
             grapplingStats: {
-                td: parseInt(statPair['Td'][0]),
+                td: parseLanded(statPair['Td'][0]),
                 tdPct: parsePct(statPair['Td %'][0]),
                 subAtt: parseInt(statPair['Sub. att'][0]),
                 reversals: parseInt(statPair['Rev.'][0]),
                 controlTimeSec: parseTime(statPair['Ctrl'][0]),
                 tdAbsorbed: parseInt(statPair['Td'][1]),
-                tdDefPct: parsePct(statPair['Td %'][1]),
+                tdDefPct: oppTdPct1 === null? null : oppTdPct1 === 0? 0 : Math.round((1 - oppTdPct1) * 100) / 100,
                 subAttReceived: parseInt(statPair['Sub. att'][1]),
                 reversalsGiven: parseInt(statPair['Rev.'][1]),
                 timeControlled: parseTime(statPair['Ctrl'][1]),
             },
         };
         console.log(fighter1Stats)
+        const oppTdPct2 = parsePct(statPair['Td %'][0])
         const fighter2Stats: FightStats = {
             fighterName: statPair['Fighter'][1],
             strikingStats: {
@@ -190,13 +158,13 @@ export async function parseFigherStats(fightUrls: string): Promise<[FightStats,F
                 kdReceived: parseInt(statPair['KD'][0]),
             },
             grapplingStats: {
-                td: parseInt(statPair['Td'][1]),
+                td: parseLanded(statPair['Td'][1]),
                 tdPct: parsePct(statPair['Td %'][1]),
                 subAtt: parseInt(statPair['Sub. att'][1]),
                 reversals: parseInt(statPair['Rev.'][1]),
                 controlTimeSec: parseTime(statPair['Ctrl'][1]),
                 tdAbsorbed: parseInt(statPair['Td'][0]),
-                tdDefPct: parsePct(statPair['Td %'][0]),
+                tdDefPct: oppTdPct2 === null? null : oppTdPct2 === 0? 0 : Math.round((1 - oppTdPct2) * 100) / 100,
                 subAttReceived: parseInt(statPair['Sub. att'][0]),
                 reversalsGiven: parseInt(statPair['Rev.'][0]),
                 timeControlled: parseTime(statPair['Ctrl'][0]),
@@ -207,13 +175,3 @@ export async function parseFigherStats(fightUrls: string): Promise<[FightStats,F
     }   
     return statResult
 }
-
-//i need to get eventdetails from import { parseEventDetails, parseFightDetails } from "./event";
-//loop through each object in the array and then loop through each fight within those objects and extract the fight details there
-
-//step 1, make a function taht would take in the singluar fight url from the event and extract the fight stats
-//in the fight url find the url that redirects to the fight stats then parse the stats and return it
-// parseFightDetails() → gives you fightUrl[]
-//      ↓                                                                                                                                                          
-// parseFightStats(fightUrl) → scrapes that page, returns stats split by fighter1 and fighter2    
-
