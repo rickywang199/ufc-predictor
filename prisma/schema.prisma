@@ -170,7 +170,7 @@ model PerStrikingStats{
   //avgerage offensive strikes
   kd               Int
   sigStr           Int
-  sigStrPct        Float
+  sigStrPct        Float?
   totalStr         Int
 
   // By target
@@ -184,7 +184,7 @@ model PerStrikingStats{
   groundStr        Int
 
   //average defensive strikes
-  sigStrAbsorbedPct  Float //calculates the average amount of shots the fighter took in percentage
+  sigStrAbsorbedPct  Float? //calculates the average amount of shots the fighter took in percentage
   sigStrAbs          Int
   headAbs            Int
   bodyAbs            Int
