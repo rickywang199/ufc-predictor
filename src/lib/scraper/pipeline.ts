@@ -1,0 +1,123 @@
+import { parseEventDetails } from "./event";
+import { parseFighterStats, FightStats } from "./stat";
+import { PrismaClient } from "@prisma/client";
+import { FighterClass, generateAlphabeticalUrlFighter, parseFighterDetails, parseFighterTott } from "./fighter";
+
+const prisma = new PrismaClient();
+
+//  1. Scrape + insert fighters
+//   - Use parseFighterDetails + parseFighterTott to get fighter info
+//   - Insert into Fighter table
+//   - This has to come first since everything else FK references Fighter
+
+//   2. Scrape + insert events + fight results
+//   - Use parseEventDetails to get event/fight data
+//   - Insert into FightResults (links fighter1Id + fighter2Id → needs fighters from step 1)
+
+//   3. Scrape + insert per-fight stats
+//   - Use parseFighterStats to get raw fight stats
+//   - Insert PerStrikingStats + PerGrapplingStats first (no FK dependencies)
+//   - Then insert PerFightStats linking them to Fighter + FightResults
+
+//   4. Compute + insert averages
+//   - Query all PerFightStats for each fighter
+//   - Compute averages
+//   - Insert AvgStrikingStats + AvgGrapplingStats first, then AvgFighterStats
+
+
+//inserting fighters into the database
+//will use parseFighterDetials and ParseFighterTott to get the fighter details and then insert them into the database
+//insert them into the fighter Table and use the UFCStats profile URL as the stable key
+
+
+
+
+export async function insertFightersIntoDB(fighters: FighterClass[]) {
+    for (const fighter of fighters) {
+        const [firstName, lastName] = fighter.fighterName.split(' ');
+
+        const [wins, losses, draws] = fighter.fighterRecord.replace('Record: ', '').replace(/\(.*\)/, '').split('-').map(Number);
+        const heightInInches = fighter.fighterHeight ? parseInt(fighter.fighterHeight.split("' ")[0]) * 12 + parseInt(fighter.fighterHeight.split("' ")[1]) : null;
+        const weightInPounds = fighter.fighterWeight;
+        const reachInInches = fighter.fighterReach;
+        const stance = fighter.fighterStance;
+        const dateOfBirth = fighter.fightDateOfBirth;
+        const ufcStatsProfileUrl = fighter.fighterURL;
+
+        const fighterId = ufcStatsProfileUrl.split('/fighter-details/')[1].trim();
+
+        console.log(`Inserting fighter: ${firstName} ${lastName}, ID: ${fighterId}`);
+
+        
+        await prisma.fighter.upsert({
+            where: { ufcStatsId: fighterId },
+            update: {
+                fighterFirstName: firstName,
+                fighterLastName: lastName,
+                winRecord: wins,
+                lossRecord: losses,
+                tieRecord: draws,
+                fighterHeight: heightInInches,
+                fighterWeight: weightInPounds,
+                fighterArmReach: reachInInches,
+                fighterStance: stance,
+                fighterDOB: dateOfBirth
+            },
+            create: {
+                ufcStatsId: fighterId,
+                fighterFirstName: firstName,
+                fighterLastName: lastName,
+                winRecord: wins,
+                lossRecord: losses,
+                tieRecord: draws,
+                fighterHeight: heightInInches,
+                fighterWeight: weightInPounds,
+                fighterArmReach: reachInInches,
+                fighterStance: stance,
+                fighterDOB: dateOfBirth
+            }
+        });
+    }
+    return fighters
+}
+
+
+export async function insertAllFighters(){
+    const listOfAlphabeticalUrls = await generateAlphabeticalUrlFighter()
+    const fighterDetails = await parseFighterDetails(listOfAlphabeticalUrls)
+    const fighterTott = await parseFighterTott(fighterDetails)
+    return await insertFightersIntoDB(fighterTott)
+}
+
+
+
+
+// eventUrls: optional list of specific event URLs to process directly, skipping the listing page scrape.
+// If omitted, scrapes all completed events from the listing page.
+export async function combineAllFighterStats(eventUrls?: string[]): Promise<Map<string, FightStats[]>>{
+
+    const fighterStatsMap: Map<string, FightStats[]> = new Map();
+
+    // If specific event URLs are provided, wrap them in the EventDetail shape directly.
+    // Otherwise, scrape the full listing page to get all events.
+    const events = eventUrls ? eventUrls.map(url => ({ eventUrl: url })) : await parseEventDetails()
+    for (const event of events){
+        const fightDetails = await parseFighterStats(event.eventUrl)
+        for (const [fighter1Stats, fighter2Stats] of fightDetails){
+            if (!fighterStatsMap.has(fighter1Stats.fighterName)) {
+                fighterStatsMap.set(fighter1Stats.fighterName, [fighter1Stats]);
+            } else {
+                fighterStatsMap.get(fighter1Stats.fighterName)!.push(fighter1Stats);
+            }
+            if (!fighterStatsMap.has(fighter2Stats.fighterName)) {
+                fighterStatsMap.set(fighter2Stats.fighterName, [fighter2Stats]);
+            } else {
+                fighterStatsMap.get(fighter2Stats.fighterName)!.push(fighter2Stats);
+            }
+        }
+    }
+    return fighterStatsMap
+}
+
+
+//combine all fighterstats from the fighterStatMap into a fighterStat object

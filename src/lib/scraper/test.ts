@@ -1,34 +1,83 @@
 import { fetchPage } from "./utils";
-import { generateAlphabeticalUrlFighter, parseFighterDetails,parseFighterTott } from "./fighter";
-import { parseEventDetails, parseFightDetails } from "./event";
+import { parseFighterDetails, parseFighterTott } from "./fighter";
+import { parseEventDetails } from "./event";
 import { parseFighterStats } from "./stat";
+import { combineAllFighterStats, insertFightersIntoDB } from "./pipeline";
 
 
+// Reads the first CLI argument to determine which function to run
+// Usage: npx tsx src/lib/scraper/test.ts <name>
+// e.g.   npx tsx src/lib/scraper/test.ts stats
+const fn = process.argv[2];
 
-// tests if fetchPage returns the html
-// fetchPage('http://ufcstats.com/statistics/events/completed').then($ => console.log($.html()))
+// Each key maps to a named runner function you can invoke from the CLI
+const runners: Record<string, () => Promise<void>> = {
+  // Fetches a page and dumps the raw HTML — useful for checking if fetchPage works
+    fetchPage: async () => {
+        const $ = await fetchPage('http://ufcstats.com/statistics/events/completed');
+        console.log($.html());
+    },
 
-// console.log(generateAlphabeticalUrlFighter())
+  // Scrapes basic fighter details for all fighters starting with 'a'
+    fighters: async () => {
+        const results = await parseFighterDetails(['http://ufcstats.com/statistics/fighters?char=a&page=all']);
+        console.log(results.slice(0, 10));
+    },
+
+  // Scrapes fighter tale-of-the-tape (physical stats) for the first 10 'a' fighters
+    fighterTott: async () => {
+        const results = await parseFighterDetails(['http://ufcstats.com/statistics/fighters?char=a&page=all']);
+        console.log(await parseFighterTott(results.slice(0, 50)));
+    },
+
+  // Scrapes all completed events and logs how long it takes
+    events: async () => {
+        const url = "http://ufcstats.com/statistics/events/completed?page=all";
+        console.time("parseEventDetails");
+        console.log(await parseEventDetails(url));
+        console.timeEnd("parseEventDetails");
+    },
+
+  // Scrapes per-fight stats for every fight in a specific event
+    stats: async () => {
+        console.log(await parseFighterStats('http://ufcstats.com/event-details/48544433372ecfa6'));
+    },
+
+    // Combines fighter stats for a single event by passing its URL directly, bypassing the full listing scrape
+    combineStatsTestOne: async () => {
+        console.log(await combineAllFighterStats(['http://ufcstats.com/event-details/48544433372ecfa6']));
+    },
+
+    combineStatsTestFew: async () => {
+        console.log(await combineAllFighterStats([
+            'http://ufcstats.com/event-details/48544433372ecfa6',
+            'http://ufcstats.com/event-details/66766984842c13dc',
+            'http://ufcstats.com/event-details/221b2a3070c7ce3e',
+            'http://ufcstats.com/event-details/dab0e6cb8c932162',
+            'http://ufcstats.com/event-details/a780d16cf7eed44d'
+        ]));
+    },
+    
+    combineStatsTestAll: async () => {
+        console.log(await combineAllFighterStats());
+    },
+
+    insertFightersIntoDBTest: async () => {
+        const fighterDetails = await parseFighterDetails(['http://ufcstats.com/statistics/fighters?char=a&page=all']);
+        const fighterTott = await parseFighterTott(fighterDetails.slice(0, 25));
+        console.log(fighterTott)
+        console.log(await insertFightersIntoDB(fighterTott));
+    },
 
 
+};
 
-async function main(){
-    const url = "http://ufcstats.com/statistics/events/completed?page=all"
-    // const results = await parseFighterDetails(['http://ufcstats.com/statistics/fighters?char=a&page=all'])
-    // console.log(results.slice(0, 10)) // just show first 5 fighters
-    // const temp = await parseFighterTott(results.splice(0,10))
-    // console.log(temp)
-    // console.time("parseEventDetails")
-    // const temp2 = await parseEventDetails(url)
-    // console.log(temp2)
-    // console.timeEnd("parseEventDetails")
-    const temp3 = await parseFighterStats('http://ufcstats.com/event-details/48544433372ecfa6')
-    console.log(temp3)
-    // console.log('*'.repeat(30))
-    // const temp4 = await parseFighterStats('http://ufcstats.com/event-details/c8661e204c66f325')
-    // console.log(temp4)
+const run = runners[fn];
 
-
+// If the argument doesn't match any runner, list the available options and exit
+if (!run) {
+  console.error(`Unknown function "${fn}". Available: ${Object.keys(runners).join(', ')}`);
+  process.exit(1);
 }
 
-main()
+run();

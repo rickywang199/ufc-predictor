@@ -48,12 +48,10 @@ export async function parseFighterStats(fightUrls: string): Promise<[FightStats,
     const parseLanded = (val: string) => {return parseInt(val.split(' of ')[0])};
     const parsePct = (val: string): number | null => 
                                     {if (val === '---') return null; 
-                                        const temp = parseFloat(val.replace('%', '')); return temp/100;
-                                }
+                                        const temp = parseFloat(val.replace('%', '')); return temp/100;}
     const parseTime = (val: string) => {
         const [minutes, seconds] = val.split(':').map(Number);
-        return minutes * 60 + seconds;        
-    }
+        return minutes * 60 + seconds;}
 
     const statUrl: string[] = []
     const statResult: [FightStats,FightStats][] = []
@@ -135,7 +133,7 @@ export async function parseFighterStats(fightUrls: string): Promise<[FightStats,
                 timeControlled: parseTime(statPair['Ctrl'][1]),
             },
         };
-        console.log(fighter1Stats)
+        // console.log(fighter1Stats)
         const oppTdPct2 = parsePct(statPair['Td %'][0])
         const fighter2Stats: FightStats = {
             fighterName: statPair['Fighter'][1],
@@ -170,7 +168,7 @@ export async function parseFighterStats(fightUrls: string): Promise<[FightStats,
                 timeControlled: parseTime(statPair['Ctrl'][0]),
             },
         };
-        console.log(fighter2Stats)
+        // console.log(fighter2Stats)
         statResult.push([fighter1Stats, fighter2Stats]);
     }   
     return statResult

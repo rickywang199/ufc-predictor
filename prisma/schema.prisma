@@ -95,6 +95,7 @@ model VerificationToken {
 
 model Fighter{
   id                      String  @id @default(cuid())
+  ufcStatsId              String  @unique
   avgFighterStats         AvgFighterStats?
 
   fighterFirstName        String
