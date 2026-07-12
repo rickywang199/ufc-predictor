@@ -72,73 +72,55 @@ export class FighterClass {
 // Visits each fighter's individual profile page and scrapes their tale of the tape:
 // name, record, height, weight, reach, stance, and date of birth.
 // Returns an array of FighterClass instances.
-export async function parseFighterTott(fighterDetails: [string, string, string, string][]): Promise<FighterClass[]>{
-    const fighters: FighterClass[] = []
+export async function processSingleFighterTott(fighter: [string, string, string, string]): Promise<FighterClass> {
+    const fighterTott: string[] = []
+    const url = fighter[3]
+    const $ = await fetchPage(url)
 
-    for(const fighter of fighterDetails){
-        const fighterTott: string[] = []
-        const url = fighter[3]
-        const $ = await fetchPage(url)
+    const name = `${fighter[0]} ${fighter[1]}`
+    const record = $('span.b-content__title-record').text().trim()
+    fighterTott.push(name)
+    fighterTott.push(record)
 
-        const name = `${fighter[0]} ${fighter[1]}`
-        const record = $('span.b-content__title-record').text().trim()
-        fighterTott.push(name)
-        fighterTott.push(record)
+    const tott = $('ul.b-list__box-list').first()
+    tott.find('i').each((_,el)=>{
+        const label = $(el).text().trim()
+        const fullText = $(el).parent().text().trim()
+        const value = fullText.replace(label,'').trim()
+        fighterTott.push(value)//[name,record,height,weight,reach,stance,dob]
+    })
+    console.log(`-Processing Fighter TOTT for ${fighterTott[0]}`)
 
-        const tott = $('ul.b-list__box-list').first()
-        tott.find('i').each((_,el)=>{
-            const label = $(el).text().trim()
-            const fullText = $(el).parent().text().trim()
-            const value = fullText.replace(label,'').trim()
-            fighterTott.push(value)//[name,record,height,weight,reach,stance,dob]
-        })
-        console.log(`Processing Fighter TOTT for ${fighterTott[0]}`)
+    fighterTott.push(url) // add the fighter url to the end of the array
 
-        fighterTott.push(url) // add the fighter url to the end of the array
-
-        const fighterName = fighterTott[0].toString()
-        const fighterRecord = fighterTott[1].toString()
-        const fighterHeight = fighterTott[2].toString()
-        let fighterWeight: number | null = parseInt(fighterTott[3], 10);
-        if (isNaN(fighterWeight)) {
-            console.warn(`\t-Invalid weight for fighter ${fighterTott[0]}: ${fighterTott[3]}`);
-            fighterWeight = null;  // reassign, no let/const
-        }
-
-        let fighterReach: number | null = parseInt(fighterTott[4], 10);
-        if (isNaN(fighterReach)) {
-            console.warn(`\t-Invalid reach for fighter ${fighterTott[0]}: ${fighterTott[4]}`);
-            fighterReach = null;
-        }
-        let fighterStance: string | null = fighterTott[5].toString();
-        if (fighterStance === '') {
-            console.warn(`\t-Invalid stance for fighter ${fighterTott[0]}: ${fighterTott[5]}`);
-            fighterStance = null;
-        }
-
-        let fighterDateOfBirth: Date | null = new Date(fighterTott[6]);
-        if (isNaN(fighterDateOfBirth.getTime())) {
-            console.warn(`\t-Invalid date of birth for fighter ${fighterTott[0]}: ${fighterTott[6]}`);
-            fighterDateOfBirth = null;
-        }
-        const fighterURL = fighterTott[7].toString()
-
-        
-
-        fighters.push(
-            new FighterClass(
-                fighterName,
-                fighterRecord,
-                fighterHeight,
-                fighterWeight,
-                fighterReach,
-                fighterStance,
-                fighterDateOfBirth,
-                fighterURL
-            )
-        )
+    const fighterName = fighterTott[0].toString()
+    const fighterRecord = fighterTott[1].toString()
+    const fighterHeight = fighterTott[2].toString()
+    let fighterWeight: number | null = parseInt(fighterTott[3], 10);
+    if (isNaN(fighterWeight)) {
+        console.warn(`\t-Invalid weight for fighter ${fighterTott[0]}: ${fighterTott[3]}`);
+        fighterWeight = null;  
     }
-    return fighters
+
+    let fighterReach: number | null = parseInt(fighterTott[4], 10);
+    if (isNaN(fighterReach)) {
+        console.warn(`\t-Invalid reach for fighter ${fighterTott[0]}: ${fighterTott[4]}`);
+        fighterReach = null;
+    }
+    let fighterStance: string | null = fighterTott[5].toString();
+    if (fighterStance === '') {
+        console.warn(`\t-Invalid stance for fighter ${fighterTott[0]}: ${fighterTott[5]}`);
+        fighterStance = null;
+    }
+
+    let fighterDateOfBirth: Date | null = new Date(fighterTott[6]);
+    if (isNaN(fighterDateOfBirth.getTime())) {
+        console.warn(`\t-Invalid date of birth for fighter ${fighterTott[0]}: ${fighterTott[6]}`);
+        fighterDateOfBirth = null;
+    }
+    const fighterURL = fighterTott[7].toString()
+
+    return new FighterClass(fighterName, fighterRecord, fighterHeight, fighterWeight, fighterReach, fighterStance, fighterDateOfBirth, fighterURL)
 }
 
 // get overall fighterstats

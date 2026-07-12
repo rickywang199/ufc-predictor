@@ -1,5 +1,5 @@
 import { fetchPage } from "./utils";
-import { parseFighterDetails, parseFighterTott } from "./fighter";
+import { parseFighterDetails, processSingleFighterTott } from "./fighter";
 import { parseEventDetails } from "./event";
 import { parseFighterStats } from "./stat";
 import { combineAllFighterStats, insertFightersIntoDB } from "./pipeline";
@@ -27,7 +27,10 @@ const runners: Record<string, () => Promise<void>> = {
   // Scrapes fighter tale-of-the-tape (physical stats) for the first 10 'a' fighters
     fighterTott: async () => {
         const results = await parseFighterDetails(['http://ufcstats.com/statistics/fighters?char=a&page=all']);
-        console.log(await parseFighterTott(results.slice(0, 50)));
+        for (const fighter of results.slice(0, 50)) {
+            const tott = await processSingleFighterTott(fighter);
+            console.log(tott);
+        }
     },
 
   // Scrapes all completed events and logs how long it takes
@@ -64,13 +67,13 @@ const runners: Record<string, () => Promise<void>> = {
 
     insertFightersIntoDBTest: async () => {
         const fighterDetails = await parseFighterDetails(['http://ufcstats.com/statistics/fighters?char=a&page=all']);
-        const fighterTott = await parseFighterTott(fighterDetails.slice(0, 25));
-        console.log(fighterTott)
-        console.log(await insertFightersIntoDB(fighterTott));
-    },
-
-
-};
+        for (const fighter of fighterDetails.slice(0, 25)) {
+            const fighterTott = await processSingleFighterTott(fighter);
+            await insertFightersIntoDB([fighterTott]);
+        }
+        // console.log(fighterTott)
+    }
+} 
 
 const run = runners[fn];
 

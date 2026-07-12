@@ -1,7 +1,7 @@
 import { parseEventDetails } from "./event";
 import { parseFighterStats, FightStats } from "./stat";
 import { PrismaClient } from "@prisma/client";
-import { FighterClass, generateAlphabeticalUrlFighter, parseFighterDetails, parseFighterTott } from "./fighter";
+import { FighterClass, generateAlphabeticalUrlFighter, parseFighterDetails, processSingleFighterTott } from "./fighter";
 
 const prisma = new PrismaClient();
 
@@ -83,10 +83,27 @@ export async function insertFightersIntoDB(fighters: FighterClass[]) {
 
 
 export async function insertAllFighters(){
-    const listOfAlphabeticalUrls = await generateAlphabeticalUrlFighter()
+    const listOfAlphabeticalUrls = generateAlphabeticalUrlFighter()
     const fighterDetails = await parseFighterDetails(listOfAlphabeticalUrls)
-    const fighterTott = await parseFighterTott(fighterDetails)
-    return await insertFightersIntoDB(fighterTott)
+    const allFighters: FighterClass[] = []
+    const batchSize = 5
+
+    for (let i = 0; i < fighterDetails.length; i += batchSize) {
+        const batch = fighterDetails.slice(i, i + batchSize)
+        const results = await Promise.allSettled(batch.map(f => processSingleFighterTott(f)))
+        const fighters = results
+            .filter((r): r is PromiseFulfilledResult<FighterClass> => r.status === 'fulfilled')
+            .map(r => r.value)
+        for (const r of results) {
+            if (r.status === 'rejected') console.warn(`Skipping fighter: ${r.reason}`)
+        }
+        await insertFightersIntoDB(fighters)
+        console.log(`Inserted batch of ${fighters.length} fighters into the database.`)
+        allFighters.push(...fighters)
+        await new Promise(resolve => setTimeout(resolve, 1000))
+    }
+
+    return allFighters
 }
 
 
