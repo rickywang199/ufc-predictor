@@ -3,7 +3,7 @@ import {fightStatus} from "@prisma/client";
 
 // const url = "http://ufcstats.com/statistics/events/completed?page=all"
 
-interface EventDetail{
+export interface EventDetail{
     eventName: string
     eventUrl: string
     date: Date
@@ -15,6 +15,8 @@ interface FightDetail {
     fightName: string
     fightUrl: string
     fightId: string
+    fighter1Id: string
+    fighter2Id: string
     fighter1Result: fightStatus
     fighter2Result: fightStatus
     fightWeightClass: string | null
@@ -105,8 +107,11 @@ export async function parseFightStats(url: string): Promise<FightDetail []> {
 
         //gets the name for each fighter ex: [Fighter1, Fighter2]
         const fighterName: string [] = []
+        const fighterIds: string [] = []
         $('a.b-link.b-fight-details__person-link').each((_,el) => {
             fighterName.push($(el).text().trim())
+            const href = $(el).attr('href')
+            fighterIds.push(href ? href.split('/fighter-details/')[1].trim() : '')
         })
 
         //gets the status for each fighter ex: [W, L] or [L, W] or [T, T] or [NC, NC]
@@ -147,6 +152,12 @@ export async function parseFightStats(url: string): Promise<FightDetail []> {
 
         // console.log(`methodOfVictory: ${methodOfVictory}`)
         const fightName = `${fighterName[0]} vs. ${fighterName[1]}`
+        const fighter1Id = fighterIds[0]
+        const fighter2Id = fighterIds[1]
+        console.log(`fighter1Id: ${fighter1Id}, fighter2Id: ${fighter2Id}`)
+        if (fightStatuses.length !== 2) {
+            console.warn(`Unexpected number of fight statuses for fight ${fightUrl}: ${fightStatuses.length}. Expected 2.`)
+        }
         const fightLink = fightUrl
         const fightId = fightUrl.split('/fight-details/')[1].trim()
         const fighter1Result = fightStatuses[0]
@@ -159,6 +170,8 @@ export async function parseFightStats(url: string): Promise<FightDetail []> {
 
         fightDetails.push({
             fightName,
+            fighter1Id,
+            fighter2Id,
             fightUrl: fightLink,
             fightId,
             fighter1Result,

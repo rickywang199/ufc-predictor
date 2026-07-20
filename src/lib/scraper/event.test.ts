@@ -15,6 +15,8 @@ describe('parseFightStats', () => {
     // --- main event (result[0]) ---
     const mainEvent = result[0];
     expect(mainEvent.fightName).toBe('Lyoto Machida vs. Mark Munoz');
+    expect(mainEvent.fighter1Id).toBe('f7a7f7118d4b01b6');
+    expect(mainEvent.fighter2Id).toBe('179f1948dc234f1f');
     expect(mainEvent.fightId).toBe('49d065270f57ad99');
     expect(mainEvent.fighter1Result).toBe(fightStatus.WON);
     expect(mainEvent.fighter2Result).toBe(fightStatus.LOST);
@@ -28,6 +30,8 @@ describe('parseFightStats', () => {
     const coMainEvent = result[1];
     expect(coMainEvent.fightName).toBe('Ross Pearson vs. Melvin Guillard');
     expect(coMainEvent.fightId).toBe('b25662d83e6d4c3b');
+    expect(coMainEvent.fighter1Id).toBe('4f732e58ed907eff');
+    expect(coMainEvent.fighter2Id).toBe('ccd1299e0345e0ce');
     expect(coMainEvent.fighter1Result).toBe(fightStatus.NO_CONTEST);
     expect(coMainEvent.fighter2Result).toBe(fightStatus.NO_CONTEST);
     expect(coMainEvent.fightWeightClass).toBe('Lightweight Bout');
@@ -48,16 +52,18 @@ describe('parseEventDetails', () => {
     expect(result).toHaveLength(8);
 
     // --- main event (result[0]) --- Edge Case: Draw
-    const mainEvent = result[2];
-    expect(mainEvent.fightName).toBe('BJ Penn vs. Caol Uno');
-    expect(mainEvent.fightId).toBe('63ff2ed92c800ef8');
-    expect(mainEvent.fighter1Result).toBe(fightStatus.DRAW);
-    expect(mainEvent.fighter2Result).toBe(fightStatus.DRAW);
-    expect(mainEvent.fightWeightClass).toBe('UFC Lightweight Title Bout');
-    expect(mainEvent.methodOfVictory).toBe('Decision - Split');
-    expect(mainEvent.roundsLasted).toBe(5);
-    expect(mainEvent.roundsScheduled).toBe(5);
-    expect(mainEvent.fightDescription).toBe('Steve Rice 48 - 48. Doug Crosby 46 - 48. Tony Mullinax 48 - 47.');
+    const event = result[2];
+    expect(event.fightName).toBe('BJ Penn vs. Caol Uno');
+    expect(event.fightId).toBe('63ff2ed92c800ef8');
+    expect(event.fighter1Id).toBe('73c7cfa551289285');
+    expect(event.fighter2Id).toBe('eb1723480fa2f96c');
+    expect(event.fighter1Result).toBe(fightStatus.DRAW);
+    expect(event.fighter2Result).toBe(fightStatus.DRAW);
+    expect(event.fightWeightClass).toBe('UFC Lightweight Title Bout');
+    expect(event.methodOfVictory).toBe('Decision - Split');
+    expect(event.roundsLasted).toBe(5);
+    expect(event.roundsScheduled).toBe(5);
+    expect(event.fightDescription).toBe('Steve Rice 48 - 48. Doug Crosby 46 - 48. Tony Mullinax 48 - 47.');
 
   }, 60000); // 60s timeout — scraping can take some time
 });
@@ -69,16 +75,18 @@ describe('parseFighterStats', () => {
 
     expect(result).toHaveLength(15); // 15 fights on this card
 
-    const mainEvent = result[2];
-    expect(mainEvent.fightName).toBe('Petr Yan vs. Aljamain Sterling');
-    expect(mainEvent.fightId).toBe('15c9cb5f9320c555');
-    expect(mainEvent.fighter1Result).toBe(fightStatus.LOST);
-    expect(mainEvent.fighter2Result).toBe(fightStatus.WON);
-    expect(mainEvent.fightWeightClass).toBe('UFC Bantamweight Title Bout');
-    expect(mainEvent.methodOfVictory).toBe('DQ');
-    expect(mainEvent.roundsLasted).toBe(4);
-    expect(mainEvent.roundsScheduled).toBe(5);
-    expect(mainEvent.fightDescription).toBe('Illegal Knee to Grounded Opponent');
+    const event = result[2];
+    expect(event.fightName).toBe('Petr Yan vs. Aljamain Sterling');
+    expect(event.fightId).toBe('15c9cb5f9320c555');
+    expect(event.fighter1Id).toBe('d661ce4da776fc20');
+    expect(event.fighter2Id).toBe('cb696ebfb6598724');
+    expect(event.fighter1Result).toBe(fightStatus.LOST);
+    expect(event.fighter2Result).toBe(fightStatus.WON);
+    expect(event.fightWeightClass).toBe('UFC Bantamweight Title Bout');
+    expect(event.methodOfVictory).toBe('DQ');
+    expect(event.roundsLasted).toBe(4);
+    expect(event.roundsScheduled).toBe(5);
+    expect(event.fightDescription).toBe('Illegal Knee to Grounded Opponent');
   }, 60000); // 60s timeout 
 });
 
