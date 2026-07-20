@@ -139,13 +139,14 @@ model FightResults {
   fighterStatus2    fightStatus
 
   eventName         String  // event name like : UFC 322 or UFC Fight Night: Emmett vs. Vallejos
+  eventURL          String  // event URL like : https://www.ufc.com/event/ufc-fight-night-2023-10-14
   eventLocation     String  // event location like : T-Mobile Arena, Las Vegas, Nevada, USA
   fightBout         String  // who vs who: Josh Emmett vs. Kevin Vallejos
   fightDate         DateTime
-  fightWeightClass  String
+  fightWeightClass  String?
   methodOfVictory   String?
-  roundsLasted      Int
-  roundsScheduled   Int
+  roundsLasted      Int?
+  roundsScheduled   Int?
 
   fighter1 Fighter @relation("fighter1", fields: [fighter1Id], references: [id])
   fighter2 Fighter @relation("fighter2", fields: [fighter2Id], references: [id])

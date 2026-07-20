@@ -1,7 +1,8 @@
-import { parseEventDetails } from "./event";
+import { parseEventDetails, parseFightStats, EventDetail } from "./event";
 import { parseFighterStats, FightStats } from "./stat";
 import { PrismaClient } from "@prisma/client";
 import { FighterClass, generateAlphabeticalUrlFighter, parseFighterDetails, processSingleFighterTott } from "./fighter";
+
 
 const prisma = new PrismaClient();
 
@@ -31,7 +32,7 @@ const prisma = new PrismaClient();
 
 
 
-
+//inserting all fighters into the database
 export async function insertFightersIntoDB(fighters: FighterClass[]) {
     for (const fighter of fighters) {
         const [firstName, lastName] = fighter.fighterName.split(' ');
@@ -141,4 +142,69 @@ export async function combineAllFighterStats(eventUrls?: string[]): Promise<Map<
 }
 
 
-//combine all fighterstats from the fighterStatMap into a fighterStat object
+// Inserts all fight results for a given list of events into the database.
+// calls parseEventDetails to get the event and fight data, then inserts into FightResults table, linking fighter1Id and fighter2Id to the Fighter table.
+export async function insertFightsIntoDB(eventDetails: EventDetail[]) {
+    // eventDetail : [eventName, eventUrl, date, location, fightDetails]
+    for (const event of eventDetails) {
+        //fightDetails: [fightName, fightId, fighter1Result, fighter2Result, 
+        // fightWeightClass, methodOfVictory, roundsLasted, roundsScheduled]
+        for (const fight of event.fightDetails) {
+            const ufcFightId = fight.fightId;
+            const fighter1Id = fight.fighter1Id;
+            const fighter2Id = fight.fighter2Id;
+
+            const fighter1Status = fight.fighter1Result;
+            const fighter2Status = fight.fighter2Result;
+
+            const eventName = event.eventName;
+            const eventUrl = event.eventUrl;
+            const eventLocation = event.location;
+            const fightBout = fight.fightName;
+            const fightDate = event.date;
+            const fightWeightClass = fight.fightWeightClass;
+            const methodOfVictory = fight.methodOfVictory;
+            const roundsLasted = fight.roundsLasted;
+            const roundsScheduled = fight.roundsScheduled;
+
+            console.log(`Inserting fight: ${fightBout}, ID: ${ufcFightId}`);
+            
+            await prisma.fightResults.upsert({
+                where: { ufcFightId: ufcFightId },
+                update: {
+                    fighter1Id: fighter1Id,
+                    fighter2Id: fighter2Id,
+                    fighterStatus1: fighter1Status,
+                    fighterStatus2: fighter2Status,
+                    eventName: eventName,
+                    eventURL: eventUrl,
+                    eventLocation: eventLocation,
+                    fightBout: fightBout,
+                    fightDate: fightDate,
+                    fightWeightClass: fightWeightClass,
+                    methodOfVictory: methodOfVictory,
+                    roundsLasted: roundsLasted,
+                    roundsScheduled: roundsScheduled
+                },
+                create: {
+                    ufcFightId: ufcFightId,
+                    fighter1Id: fighter1Id,
+                    fighter2Id: fighter2Id,
+                    fighterStatus1: fighter1Status,
+                    fighterStatus2: fighter2Status,
+                    eventName: eventName,
+                    eventURL: eventUrl,
+                    eventLocation: eventLocation,
+                    fightBout: fightBout,
+                    fightDate: fightDate,
+                    fightWeightClass: fightWeightClass,
+                    methodOfVictory: methodOfVictory,
+                    roundsLasted: roundsLasted,
+                    roundsScheduled: roundsScheduled
+                }
+            });
+        }
+    }
+
+
+}
