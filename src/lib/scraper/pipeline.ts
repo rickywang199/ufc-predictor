@@ -6,7 +6,7 @@ import { FighterClass, generateAlphabeticalUrlFighter, parseFighterDetails, proc
 const prisma = new PrismaClient();
 
 //  1. Scrape + insert fighters
-//   - Use parseFighterDetails + parseFighterTott to get fighter info
+//   - Use parseFightDetails + parseFighterTott to get fighter info
 //   - Insert into Fighter table
 //   - This has to come first since everything else FK references Fighter
 
@@ -37,11 +37,13 @@ export async function insertFightersIntoDB(fighters: FighterClass[]) {
         const [firstName, lastName] = fighter.fighterName.split(' ');
 
         const [wins, losses, draws] = fighter.fighterRecord.replace('Record: ', '').replace(/\(.*\)/, '').split('-').map(Number);
+        const ncMatch = fighter.fighterRecord.match(/\((\d+)?\s*NC\)/i);
+        const noContests = ncMatch ? Number(ncMatch[1] ?? 1) : 0;
         const heightInInches = fighter.fighterHeight ? parseInt(fighter.fighterHeight.split("' ")[0]) * 12 + parseInt(fighter.fighterHeight.split("' ")[1]) : null;
         const weightInPounds = fighter.fighterWeight;
         const reachInInches = fighter.fighterReach;
         const stance = fighter.fighterStance;
-        const dateOfBirth = fighter.fightDateOfBirth;
+        const dateOfBirth = fighter.fighterDateOfBirth;
         const ufcStatsProfileUrl = fighter.fighterURL;
 
         const fighterId = ufcStatsProfileUrl.split('/fighter-details/')[1].trim();
@@ -56,7 +58,8 @@ export async function insertFightersIntoDB(fighters: FighterClass[]) {
                 fighterLastName: lastName,
                 winRecord: wins,
                 lossRecord: losses,
-                tieRecord: draws,
+                drawRecord: draws,
+                noContestRecord: noContests,
                 fighterHeight: heightInInches,
                 fighterWeight: weightInPounds,
                 fighterArmReach: reachInInches,
@@ -69,7 +72,8 @@ export async function insertFightersIntoDB(fighters: FighterClass[]) {
                 fighterLastName: lastName,
                 winRecord: wins,
                 lossRecord: losses,
-                tieRecord: draws,
+                drawRecord: draws,
+                noContestRecord: noContests,
                 fighterHeight: heightInInches,
                 fighterWeight: weightInPounds,
                 fighterArmReach: reachInInches,

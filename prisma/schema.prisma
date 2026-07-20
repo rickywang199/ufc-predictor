@@ -17,9 +17,10 @@ datasource db {
 enum fightStatus {
   WON
   LOST
-  TIED
-  CANCELED
+  DRAW
+  NO_CONTEST
 }
+
 
 // enum fighterStatus{
 //   ACTIVE
@@ -29,16 +30,17 @@ enum fightStatus {
 //   CUT
 // }
 
-enum MethodOfVictory{
-  KO_TKO
-  SUBMISSION
-  UNANIMOUS_DECISION
-  MAJORITY_DECISION
-  SPLIT_DECISION
-  NO_CONTEST
-  DQ //disqualification
-  DOCTOR_STOPPAGE
-}
+// enum MethodOfVictory{
+//   KO_TKO
+//   SUBMISSION
+//   UNANIMOUS_DECISION
+//   MAJORITY_DECISION
+//   SPLIT_DECISION
+//   NO_CONTEST
+//   DQ //disqualification
+//   DOCTOR_STOPPAGE
+//   COULD_NOT_CONTINUE
+// }
 
 model User {
   id        String   @id @default(uuid())
@@ -114,7 +116,8 @@ model Fighter{
   // currentFighterStatus    fighterStatus //whether the fighter is active, injured or retired
   winRecord               Int
   lossRecord              Int
-  tieRecord               Int
+  drawRecord              Int
+  noContestRecord         Int
 
   totalElo                Int?
   strikingElo             Int?
@@ -128,6 +131,7 @@ model Fighter{
 
 model FightResults {
   id String @id @default(cuid())
+  ufcFightId        String  @unique
   fighter1Id        String
   fighter2Id        String
 
@@ -135,10 +139,11 @@ model FightResults {
   fighterStatus2    fightStatus
 
   eventName         String  // event name like : UFC 322 or UFC Fight Night: Emmett vs. Vallejos
+  eventLocation     String  // event location like : T-Mobile Arena, Las Vegas, Nevada, USA
   fightBout         String  // who vs who: Josh Emmett vs. Kevin Vallejos
   fightDate         DateTime
   fightWeightClass  String
-  methodOfVictory   MethodOfVictory?
+  methodOfVictory   String?
   roundsLasted      Int
   roundsScheduled   Int
 

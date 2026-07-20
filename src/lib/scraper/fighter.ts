@@ -17,7 +17,6 @@ export function generateAlphabeticalUrlFighter(): string []{
     return listOfAlphabeticalUrls
 }
 
-
 // Scrapes each alphabetical fighter listing page and extracts each fighter's
 // first name, last name, nickname, and profile URL.
 // Returns an array of tuples: [firstName, lastName, nickname, url]
@@ -56,17 +55,15 @@ export async function parseFighterDetails(listOfAlphabeticalUrls: string[]): Pro
     return fighterDetail
 }
 
-export class FighterClass {
-  constructor(
-    public readonly fighterName: string,
-    public readonly fighterRecord: string,
-    public readonly fighterHeight: string | null,
-    public readonly fighterWeight: number | null,
-    public readonly fighterReach: number | null,
-    public readonly fighterStance: string | null,
-    public readonly fightDateOfBirth: Date | null,
-    public readonly fighterURL: string
-  ) {}
+export interface FighterClass {
+  fighterName: string;
+  fighterRecord: string;
+  fighterHeight: string | null;
+  fighterWeight: number | null;
+  fighterReach: number | null;
+  fighterStance: string | null;
+  fighterDateOfBirth: Date | null;
+  fighterURL: string;
 }
 
 // Visits each fighter's individual profile page and scrapes their tale of the tape:
@@ -119,10 +116,18 @@ export async function processSingleFighterTott(fighter: [string, string, string,
         fighterDateOfBirth = null;
     }
     const fighterURL = fighterTott[7].toString()
-
-    return new FighterClass(fighterName, fighterRecord, fighterHeight, fighterWeight, fighterReach, fighterStance, fighterDateOfBirth, fighterURL)
+    const fighterStats: FighterClass = {
+        fighterName,
+        fighterRecord,
+        fighterHeight,
+        fighterWeight,
+        fighterReach,
+        fighterStance,
+        fighterDateOfBirth,
+        fighterURL
+    }
+    return fighterStats
 }
-
 // get overall fighterstats
 // already have fighter stance
 // set the fighter class into styles

@@ -1,6 +1,6 @@
 import { fetchPage } from "./utils";
 import { parseFighterDetails, processSingleFighterTott } from "./fighter";
-import { parseEventDetails } from "./event";
+import { parseEventDetails, parseFightStats } from "./event";
 import { parseFighterStats } from "./stat";
 import { combineAllFighterStats, insertFightersIntoDB } from "./pipeline";
 
@@ -16,6 +16,16 @@ const runners: Record<string, () => Promise<void>> = {
     fetchPage: async () => {
         const $ = await fetchPage('http://ufcstats.com/statistics/events/completed');
         console.log($.html());
+    },
+
+    eventDetails: async () => {
+        const events = await parseEventDetails();
+        console.log(events);
+    },
+
+    fightDetails: async () => {
+        const fightDetails = await parseFightStats('http://ufcstats.com/event-details/bba678d312590087');
+        console.log(fightDetails);
     },
 
   // Scrapes basic fighter details for all fighters starting with 'a'
