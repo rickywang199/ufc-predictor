@@ -148,8 +148,8 @@ model FightResults {
   roundsLasted      Int?
   roundsScheduled   Int?
 
-  fighter1 Fighter @relation("fighter1", fields: [fighter1Id], references: [id])
-  fighter2 Fighter @relation("fighter2", fields: [fighter2Id], references: [id])
+  fighter1 Fighter @relation("fighter1", fields: [fighter1Id], references: [ufcStatsId])
+  fighter2 Fighter @relation("fighter2", fields: [fighter2Id], references: [ufcStatsId])
 
   perFightStats PerFightStats[]
 }

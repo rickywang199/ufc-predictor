@@ -3,15 +3,16 @@ import {fightStatus} from "@prisma/client";
 
 // const url = "http://ufcstats.com/statistics/events/completed?page=all"
 
-export interface EventDetail{
+// Event metadata scraped from the listing page only — no fight cards.
+// The pipeline pairs this with parseFightStats(eventUrl) to get the fights.
+export interface EventMeta{
     eventName: string
     eventUrl: string
     date: Date
     location: string
-    fightDetails: FightDetail []
 }
 
-interface FightDetail {
+export interface FightDetail {
     fightName: string
     fightUrl: string
     fightId: string
@@ -28,18 +29,19 @@ interface FightDetail {
 
 
 
-// Scrapes the ufcstats completed events listing page and returns all events
-// with their name, URL, date, location, and the full fight card for each event.
-export async function parseEventDetails(url: string = "http://ufcstats.com/statistics/events/completed?page=all"): Promise<EventDetail[]>{
+// Scrapes the ufcstats completed events listing page and returns event metadata
+// (name, URL, date, location) only. Fight cards are scraped separately via
+// parseFightStats(eventUrl) so callers can fetch fights only for events they need.
+export async function parseEventDetails(url: string = "http://ufcstats.com/statistics/events/completed?page=all"): Promise<EventMeta[]>{
 
     const eventNames: string[] = []
     const eventUrls: string[] = []
     const eventLocations: string[] = []
     const eventDates: Date[] = []
-    const events: EventDetail[] = []
+    const events: EventMeta[] = []
 
 
-    const $ = await fetchPage(url)
+    const $ = await fetchPage(url, 'a.b-link.b-link_style_black')
 
     //gets event name and url
     $('a.b-link.b-link_style_black').each((_,el) => {
@@ -64,16 +66,12 @@ export async function parseEventDetails(url: string = "http://ufcstats.com/stati
     const slicedEventLocation = eventLocations.slice(1)
 
     for(let i = 0; i < eventNames.length; i++){
-        console.log(`Doing event: ${eventNames[i]}`)
-        const fightCardDetails = await parseFightStats(eventUrls[i])
         events.push({
             eventName: eventNames[i],
             eventUrl: eventUrls[i],
             date: slicedEventDates[i],
             location: slicedEventLocation[i],
-            fightDetails: fightCardDetails,
         })
-        // console.log(JSON.stringify(events, null, 2))
     }
     return events
 }
@@ -86,7 +84,7 @@ export async function parseEventDetails(url: string = "http://ufcstats.com/stati
 export async function parseFightStats(url: string): Promise<FightDetail []> {
     const fightUrls: string[] = []
 
-    const $ = await fetchPage(url)
+    const $ = await fetchPage(url, 'tr.b-fight-details__table-row.js-fight-details-click')
 
     //gets the fight urls for each fight in the event
     $('tr.b-fight-details__table-row.b-fight-details__table-row__hover.js-fight-details-click').each((_,el) => {
@@ -103,7 +101,7 @@ export async function parseFightStats(url: string): Promise<FightDetail []> {
 
     // Loop through each fight URL, scrape the fight stats for each fighter, and return an array of FightDetail
     for (const fightUrl of fightUrls){
-        const $ = await fetchPage(fightUrl)
+        const $ = await fetchPage(fightUrl, 'a.b-link.b-fight-details__person-link')
 
         //gets the name for each fighter ex: [Fighter1, Fighter2]
         const fighterName: string [] = []
@@ -118,7 +116,6 @@ export async function parseFightStats(url: string): Promise<FightDetail []> {
         const fightStatuses: fightStatus[] = []
         $('i.b-fight-details__person-status').each((_,el) => {
             const statusText = $(el).text().trim()
-            console.log(`statusText: ${statusText}`)
             if (statusText === 'W') {
                 fightStatuses.push(fightStatus.WON)
             }
@@ -132,8 +129,11 @@ export async function parseFightStats(url: string): Promise<FightDetail []> {
                 fightStatuses.push(fightStatus.NO_CONTEST)
             }
         })
-        if (fightStatuses.length !== 2) {
-            console.warn(`Unexpected number of fight statuses for fight ${fightUrl}: ${fightStatuses.length}. Expected 2.`)
+        // Guard: if the page didn't fully load, these selectors come back empty and we'd
+        // push a fight full of undefined values that Prisma then rejects. Skip it instead.
+        if (fighterIds.length !== 2 || fightStatuses.length !== 2) {
+            console.warn(`Skipping fight ${fightUrl}: incomplete scrape (fighters=${fighterIds.length}, statuses=${fightStatuses.length}) — page likely not fully loaded.`)
+            continue
         }
 
         //gets the method of victory ex: "Decision - Unanimous"
@@ -154,10 +154,6 @@ export async function parseFightStats(url: string): Promise<FightDetail []> {
         const fightName = `${fighterName[0]} vs. ${fighterName[1]}`
         const fighter1Id = fighterIds[0]
         const fighter2Id = fighterIds[1]
-        console.log(`fighter1Id: ${fighter1Id}, fighter2Id: ${fighter2Id}`)
-        if (fightStatuses.length !== 2) {
-            console.warn(`Unexpected number of fight statuses for fight ${fightUrl}: ${fightStatuses.length}. Expected 2.`)
-        }
         const fightLink = fightUrl
         const fightId = fightUrl.split('/fight-details/')[1].trim()
         const fighter1Result = fightStatuses[0]
@@ -188,29 +184,3 @@ export async function parseFightStats(url: string): Promise<FightDetail []> {
     
     return fightDetails
 }
-
-
-
-
-//   1. Add ufcStatsId @unique to FightResults (+ migration) so inserts are idempotent
-//   2. Extend parseFightDetails to capture: both fighter*UfcStatsId (from the person-link hrefs), methodOfVictory, roundsLasted, roundsScheduled,
-//   fightDate, fightWeightClass, and each fighter's fightStatus
-//   3. Write insertFightResultsIntoDB in pipeline.ts — resolve both fighters via findUnique({ where: { ufcStatsId } }), warn/skip if missing, then
-//   upsert
-//   4. Add a single-event test runner in test.ts
-
-//   Then Step 3 (per-fight stats) unblocks, since PerFightStats can finally FK-reference the FightResults rows. Say the word when you want me to
-//   where: { ufcStatsId } }) is idempotent. This is the most consistent with your existing pattern.
-//   - Composite unique — @@unique([fighter1Id, fighter2Id, fightDate]). Works without scraping an extra id, but is more fragile (rematches on the
-//   same card, data quirks).
-
-//   I'd lean toward the first — it matches Fighter and the fight-details id is right there in the data-link you already scrape at line 83.
-
-//   Summary of your next step
-
-//   1. Add ufcStatsId @unique to FightResults (+ migration) so inserts are idempotent
-//   2. Extend parseFightDetails to capture: both fighter*UfcStatsId (from the person-link hrefs), methodOfVictory, roundsLasted, roundsScheduled,
-//   fightDate, fightWeightClass, and each fighter's fightStatus
-//   3. Write insertFightResultsIntoDB in pipeline.ts — resolve both fighters via findUnique({ where: { ufcStatsId } }), warn/skip if missing, then
-//   upsert
-//   4. Add a single-event test runner in test.ts

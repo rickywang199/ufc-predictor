@@ -1,4 +1,4 @@
-import { parseEventDetails, parseFightStats, EventDetail } from "./event";
+import { parseEventDetails, parseFightStats, EventMeta, FightDetail } from "./event";
 import { parseFighterStats, FightStats } from "./stat";
 import { PrismaClient } from "@prisma/client";
 import { FighterClass, generateAlphabeticalUrlFighter, parseFighterDetails, processSingleFighterTott } from "./fighter";
@@ -96,9 +96,8 @@ export async function insertAllFighters(){
     for (let i = 0; i < fighterDetails.length; i += batchSize) {
         const batch = fighterDetails.slice(i, i + batchSize)
         const results = await Promise.allSettled(batch.map(f => processSingleFighterTott(f)))
-        const fighters = results
-            .filter((r): r is PromiseFulfilledResult<FighterClass> => r.status === 'fulfilled')
-            .map(r => r.value)
+        const fighters = results.filter((r): 
+        r is PromiseFulfilledResult<FighterClass> => r.status === 'fulfilled').map(r => r.value)
         for (const r of results) {
             if (r.status === 'rejected') console.warn(`Skipping fighter: ${r.reason}`)
         }
@@ -142,33 +141,32 @@ export async function combineAllFighterStats(eventUrls?: string[]): Promise<Map<
 }
 
 
-// Inserts all fight results for a given list of events into the database.
-// calls parseEventDetails to get the event and fight data, then inserts into FightResults table, linking fighter1Id and fighter2Id to the Fighter table.
-export async function insertFightsIntoDB(eventDetails: EventDetail[]) {
-    // eventDetail : [eventName, eventUrl, date, location, fightDetails]
-    for (const event of eventDetails) {
-        //fightDetails: [fightName, fightId, fighter1Result, fighter2Result, 
-        // fightWeightClass, methodOfVictory, roundsLasted, roundsScheduled]
-        for (const fight of event.fightDetails) {
-            const ufcFightId = fight.fightId;
-            const fighter1Id = fight.fighter1Id;
-            const fighter2Id = fight.fighter2Id;
+// Inserts one event's fights into FightResults, linking fighter1Id/fighter2Id to the Fighter table.
+// Takes a single event's metadata plus its fights; the caller (insertAllFights) loops over events.
+export async function insertFightsIntoDB(event: EventMeta, fights: FightDetail[]) {
+    for (const fight of fights) {
+        const ufcFightId = fight.fightId;
+        const fighter1Id = fight.fighter1Id;
+        const fighter2Id = fight.fighter2Id;
 
-            const fighter1Status = fight.fighter1Result;
-            const fighter2Status = fight.fighter2Result;
+        const fighter1Status = fight.fighter1Result;
+        const fighter2Status = fight.fighter2Result;
 
-            const eventName = event.eventName;
-            const eventUrl = event.eventUrl;
-            const eventLocation = event.location;
-            const fightBout = fight.fightName;
-            const fightDate = event.date;
-            const fightWeightClass = fight.fightWeightClass;
-            const methodOfVictory = fight.methodOfVictory;
-            const roundsLasted = fight.roundsLasted;
-            const roundsScheduled = fight.roundsScheduled;
+        const eventName = event.eventName;
+        const eventUrl = event.eventUrl;
+        const eventLocation = event.location;
+        const fightBout = fight.fightName;
+        const fightDate = event.date;
+        const fightWeightClass = fight.fightWeightClass;
+        const methodOfVictory = fight.methodOfVictory;
+        const roundsLasted = fight.roundsLasted;
+        const roundsScheduled = fight.roundsScheduled;
 
-            console.log(`Inserting fight: ${fightBout}, ID: ${ufcFightId}`);
-            
+        console.log(`Inserting fight: ${fightBout}, ID: ${ufcFightId}`);
+
+        // A fight can reference a fighter that isn't seeded yet — that trips the
+        // FK constraint. Warn and skip so one missing fighter doesn't halt the run.
+        try {
             await prisma.fightResults.upsert({
                 where: { ufcFightId: ufcFightId },
                 update: {
@@ -203,8 +201,35 @@ export async function insertFightsIntoDB(eventDetails: EventDetail[]) {
                     roundsScheduled: roundsScheduled
                 }
             });
+        } catch (err) {
+            console.warn(`Skipping fight ${fightBout} (${ufcFightId}): ${err instanceof Error ? err.message : err}`);
+            continue;
         }
     }
+}
 
 
+// Top-level driver: scrape the event listing, then for each event scrape its
+// fights and insert them. Fights are only fetched for events actually processed.
+export async function insertAllFights() {
+    const events = await parseEventDetails();
+    const batchSize = 3;
+    for (let i = 0; i < events.length; i += batchSize) {
+        const batch = events.slice(i, i + batchSize);
+        const results = await Promise.allSettled(batch.map(event => parseFightStats(event.eventUrl)));
+        // results[j] corresponds to batch[j] (allSettled preserves order) — keep the
+        // index so each event's metadata stays paired with its own fights.
+        let insertedCount = 0;
+        for (let j = 0; j < results.length; j++) {
+            const r = results[j];
+            if (r.status === 'fulfilled') {
+                await insertFightsIntoDB(batch[j], r.value);
+                insertedCount++;
+            } else {
+                console.warn(`Skipping event ${batch[j].eventName} (${batch[j].eventUrl}): ${r.reason}`);
+            }
+        }
+        console.log(`Inserted batch of ${insertedCount} events into the database.`);
+        await new Promise(resolve => setTimeout(resolve, 1000));
+    }
 }

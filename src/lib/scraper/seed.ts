@@ -1,4 +1,5 @@
-import { insertAllFighters } from "./pipeline";
+import { insertAllFighters, insertAllFights } from "./pipeline";
+import { closeBrowser } from "./utils";
 
 const fn = process.argv[2];
 
@@ -6,6 +7,10 @@ const runners: Record<string, () => Promise<void>> = {
   insertAllFighters: async () => {
         await insertAllFighters();
         console.log("All fighters inserted into the database successfully.");
+  },
+  insertAllFights: async () => {
+        await insertAllFights();
+        console.log("All fights inserted into the database successfully.");
   },
 };
 
@@ -16,4 +21,5 @@ if (!run) {
   process.exit(1);
 }
 
-run();
+// The browser is reused across fetches, so close it once the runner finishes so the process exits.
+run().finally(closeBrowser);

@@ -1,8 +1,8 @@
-import { fetchPage } from "./utils";
+import { fetchPage, closeBrowser } from "./utils";
 import { parseFighterDetails, processSingleFighterTott } from "./fighter";
 import { parseEventDetails, parseFightStats } from "./event";
 import { parseFighterStats } from "./stat";
-import { combineAllFighterStats, insertFightersIntoDB } from "./pipeline";
+import { combineAllFighterStats, insertFightersIntoDB, insertFightsIntoDB } from "./pipeline";
 
 
 // Reads the first CLI argument to determine which function to run
@@ -82,7 +82,16 @@ const runners: Record<string, () => Promise<void>> = {
             await insertFightersIntoDB([fighterTott]);
         }
         // console.log(fighterTott)
+    },
+
+    insertFightsIntoDBTest: async () => {
+        const events = await parseEventDetails();
+        for (const event of events.slice(0, 5)) {
+            const fights = await parseFightStats(event.eventUrl);
+            await insertFightsIntoDB(event, fights);
+        }
     }
+
 } 
 
 const run = runners[fn];
@@ -93,4 +102,6 @@ if (!run) {
   process.exit(1);
 }
 
-run();
+// The browser is now reused across fetches, so close it once the runner finishes
+// (and on error) so the process can exit cleanly.
+run().finally(closeBrowser);
