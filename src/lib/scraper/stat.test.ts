@@ -10,6 +10,8 @@ describe('parseFighterStats', () => {
     const [fighter1Stats, fighter2Stats] = result[0];//last fight in the fight card
     
     expect(fighter1Stats.fighterName).toBe('Ilia Topuria');
+    expect(fighter1Stats.fighterId).toBe('54f64b5e283b0ce7');
+    expect(fighter1Stats.fightId).toBe('7208e40818401e88');
     expect(fighter1Stats.strikingStats.kd).toBe(1);
     expect(fighter1Stats.strikingStats.sigStr).toBe(97);
     expect(fighter1Stats.strikingStats.sigStrPct).toBe(0.59);
@@ -38,6 +40,8 @@ describe('parseFighterStats', () => {
     expect(fighter1Stats.grapplingStats.timeControlled).toBe(92);
 
     expect(fighter2Stats.fighterName).toBe('Justin Gaethje');
+    expect(fighter2Stats.fighterId).toBe('9e8f6c728eb01124');
+    expect(fighter2Stats.fightId).toBe('7208e40818401e88');
     expect(fighter2Stats.strikingStats.kd).toBe(0);
     expect(fighter2Stats.strikingStats.sigStr).toBe(91);
     expect(fighter2Stats.strikingStats.sigStrPct).toBe(0.47);

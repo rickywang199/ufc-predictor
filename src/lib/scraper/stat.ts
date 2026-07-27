@@ -36,6 +36,8 @@ interface PerGrapplingStats {
 
 export interface FightStats{
     fighterName: string
+    fighterId: string //ufcStatsId of the fighter
+    fightId: string //ufcStatsId of the fight
     strikingStats: PerStrikingStats
     grapplingStats: PerGrapplingStats
 }
@@ -71,6 +73,23 @@ export async function parseFighterStats(fightUrls: string): Promise<[FightStats,
         const fightStats: string[] = []
         const $ = await fetchPage(url)
 
+        const fightId = url.split('/fight-details/')[1].trim()
+        const fighterIds: string[] = []
+        //get fighter id
+        $('a.b-link.b-fight-details__person-link').each((_,el) => {
+            const href = $(el).attr('href')
+            console.log(href)
+            fighterIds.push(href ? href.split('/fighter-details/')[1].trim() : '')
+        })
+
+        // Ensure that we have exactly two fighter IDs for the fight
+        if (fighterIds.length !== 2) {
+            throw new Error(`Expected 2 fighter IDs, got ${fighterIds.length}`);
+        }
+
+        // Assign fighter IDs to variables for clarity
+        const [fighter1Id, fighter2Id] = fighterIds;
+
         // Gets the stat table headers and pushes them into an array
         $('thead.b-fight-details__table-head th.b-fight-details__table-col').each((_,el) => {
             statTable.push($(el).text().trim())
@@ -102,6 +121,8 @@ export async function parseFighterStats(fightUrls: string): Promise<[FightStats,
         const oppTdPct1 = parsePct(statPair['Td %'][1])
         const fighter1Stats: FightStats = {
             fighterName: statPair['Fighter'][0],
+            fighterId: fighter1Id,
+            fightId: fightId,
             strikingStats: {
                 kd: parseInt(statPair['KD'][0]),
                 sigStr: parseLanded(statPair['Sig. str.'][0]),
@@ -137,6 +158,8 @@ export async function parseFighterStats(fightUrls: string): Promise<[FightStats,
         const oppTdPct2 = parsePct(statPair['Td %'][0])
         const fighter2Stats: FightStats = {
             fighterName: statPair['Fighter'][1],
+            fighterId: fighter2Id,
+            fightId: fightId,
             strikingStats: {
                 kd: parseInt(statPair['KD'][1]),
                 sigStr: parseLanded(statPair['Sig. str.'][1]),

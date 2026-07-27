@@ -191,7 +191,7 @@ model PerStrikingStats{
   clinchStr        Int
   groundStr        Int
 
-  //average defensive strikes
+  //defensive strikes
   sigStrAbsorbedPct  Float? //calculates the average amount of shots the fighter took in percentage
   sigStrAbs          Int
   headAbs            Int
@@ -209,7 +209,6 @@ model PerGrapplingStats{
   subAtt           Int
   reversals        Int
   controlTimeSec   Int
-  
 
   //defensive
   tdAbsorbed       Int
