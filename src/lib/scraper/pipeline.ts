@@ -1,5 +1,5 @@
 import { parseEventDetails, parseFightStats, EventMeta, FightDetail } from "./event";
-import { parseFighterStats, FightStats } from "./stat";
+import { parsePerFightFighterStats, FightStats } from "./stat";
 import { PrismaClient } from "@prisma/client";
 import { FighterClass, generateAlphabeticalUrlFighter, parseFighterDetails, processSingleFighterTott } from "./fighter";
 
@@ -89,7 +89,7 @@ export async function combineAllFighterStats(eventUrls?: string[]): Promise<Map<
     // Otherwise, scrape the full listing page to get all events.
     const events = eventUrls ? eventUrls.map(url => ({ eventUrl: url })) : await parseEventDetails()
     for (const event of events){
-        const fightDetails = await parseFighterStats(event.eventUrl)
+        const fightDetails = await parsePerFightFighterStats(event.eventUrl)
         for (const [fighter1Stats, fighter2Stats] of fightDetails){
             if (!fighterStatsMap.has(fighter1Stats.fighterName)) {
                 fighterStatsMap.set(fighter1Stats.fighterName, [fighter1Stats]);
@@ -202,45 +202,89 @@ export async function insertAllFights() {
 //----------------------------------------------------------------------------------------------------
 //insert all the per-fight stats for every fight in a specific event into the database
 //----------------------------------------------------------------------------------------------------
-export async function insertPerFightStatsIntoDB(eventUrl: string) {
-    const fightStats = await parseFighterStats(eventUrl);
-    for (const [fighter1Stats, fighter2Stats] of fightStats) {
-        try {
-            await prisma.perFightStats.upsert({
-                where: { ufcStatsId_ufcFightId:{
-                            ufcStatsId : fighter1Stats.fighterId,
-                            ufcFightId : fighter1Stats.fightId
-                            }},
-                update: {
-                    perStrikingStats: {update: fighter1Stats.strikingStats},
-                    perGrapplingStats: {update: fighter1Stats.grapplingStats}
-                },
-                create: {
-                    fighter: {connect: {ufcStatsId: fighter1Stats.fighterId}},
-                    fightResult: {connect: {ufcFightId: fighter1Stats.fightId}},
-                    perStrikingStats: {create: fighter1Stats.strikingStats},
-                    perGrapplingStats: {create: fighter1Stats.grapplingStats}
-                }
-            });
-            await prisma.perFightStats.upsert({
-                where: { ufcStatsId_ufcFightId:{
-                            ufcStatsId : fighter2Stats.fighterId,
-                            ufcFightId : fighter2Stats.fightId
-                            }},
-                update: {
-                    perStrikingStats: {update: fighter2Stats.strikingStats},
-                    perGrapplingStats: {update: fighter2Stats.grapplingStats}
-                },
-                create: {
-                    fighter: {connect: {ufcStatsId: fighter2Stats.fighterId}},
-                    fightResult: {connect: {ufcFightId: fighter2Stats.fightId}},
-                    perStrikingStats: {create: fighter2Stats.strikingStats},
-                    perGrapplingStats: {create: fighter2Stats.grapplingStats}
-                }
-            });
-        } catch (err) {
-            console.warn(`Skipping fight stats for fight ${fighter1Stats.fightId}: ${err instanceof Error ? err.message : err}`);
-            continue;
-        }
+export async function insertPerFightStatsIntoDB(fighter1Stats: FightStats, fighter2Stats: FightStats) {
+    try {
+        await prisma.perFightStats.upsert({
+            where: { ufcStatsId_ufcFightId:{
+                        ufcStatsId : fighter1Stats.fighterId,
+                        ufcFightId : fighter1Stats.fightId
+                        }},
+            update: {
+                perStrikingStats: {update: fighter1Stats.strikingStats},
+                perGrapplingStats: {update: fighter1Stats.grapplingStats}
+            },
+            create: {
+                fighter: {connect: {ufcStatsId: fighter1Stats.fighterId}},
+                fightResult: {connect: {ufcFightId: fighter1Stats.fightId}},
+                perStrikingStats: {create: fighter1Stats.strikingStats},
+                perGrapplingStats: {create: fighter1Stats.grapplingStats}
+            }
+        });
+        await prisma.perFightStats.upsert({
+            where: { ufcStatsId_ufcFightId:{
+                        ufcStatsId : fighter2Stats.fighterId,
+                        ufcFightId : fighter2Stats.fightId
+                        }},
+            update: {
+                perStrikingStats: {update: fighter2Stats.strikingStats},
+                perGrapplingStats: {update: fighter2Stats.grapplingStats}
+            },
+            create: {
+                fighter: {connect: {ufcStatsId: fighter2Stats.fighterId}},
+                fightResult: {connect: {ufcFightId: fighter2Stats.fightId}},
+                perStrikingStats: {create: fighter2Stats.strikingStats},
+                perGrapplingStats: {create: fighter2Stats.grapplingStats}
+            }
+        });
+    } catch (err) {
+        console.warn(`Skipping fight stats for fight ${fighter1Stats.fightId}: ${err instanceof Error ? err.message : err}`);
     }
 }
+
+
+export async function insertAllPerFightStats (){
+    const events = await parseEventDetails();
+    const batchSize = 5;
+    for (let i = 0; i < events.length; i += batchSize) {
+        const batch = events.slice(i, i + batchSize);
+        const results = await Promise.allSettled(batch.map(event => parsePerFightFighterStats(event.eventUrl)));
+        // results[j] corresponds to batch[j] (allSettled preserves order) — keep the
+        // index so each event's metadata stays paired with its own fights.
+        let insertedCount = 0;
+        for (let j = 0; j < results.length; j++) {
+            const r = results[j];
+            if (r.status === 'fulfilled') {
+                // r.value is every fight pair in the event; insert each pair's two fighters.
+                for (const [fighter1Stats, fighter2Stats] of r.value) {
+                    await insertPerFightStatsIntoDB(fighter1Stats, fighter2Stats);
+                }
+                insertedCount++;
+            } else {
+                console.warn(`Skipping event ${batch[j].eventName} (${batch[j].eventUrl}): ${r.reason}`);
+            }
+        }
+        console.log(`Inserted batch of ${insertedCount} events into the database.`);
+        await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+}
+
+//----------------------------------------------------
+// syncs the fightResult database up to date
+//----------------------------------------------------
+export async function syncNewFights(){
+    const events = await parseEventDetails();
+    for (const event of events){
+        const fights = await parseFightStats(event.eventUrl)
+        if (fights.length === 0) continue;
+        // is this event already seeded? check its first fight
+        const exists = await prisma.fightResults.findUnique({
+            where: { ufcFightId: fights[0].fightId },
+        });
+        if (exists) {
+            console.log(`Reached already-seeded event "${event.eventName}" — stopping.`);
+            break;   // everything below is older and already in the DB
+        }
+        await insertFightsIntoDB(event, fights);
+    }
+}
+

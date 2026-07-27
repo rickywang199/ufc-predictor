@@ -42,8 +42,15 @@ export interface FightStats{
     grapplingStats: PerGrapplingStats
 }
 
+/*
+-----------------------------------------------------------------------------------------------
+parses raw fight infos from events into FightStat classes
 
-export async function parseFighterStats(fightUrls: string): Promise<[FightStats,FightStats][]>{
+@param fightUrls - url of an event
+@returns - an array of [FightStats, FightStats] the pair indicating two fighters that participated in a fight
+-----------------------------------------------------------------------------------------------
+*/
+export async function parsePerFightFighterStats(fightUrls: string): Promise<[FightStats,FightStats][]>{
 //go into each fight url and scrape the fight stats for each fighter and return it as an array of FightStats
 
     // Helper functions to parse specific stat formats
@@ -69,6 +76,8 @@ export async function parseFighterStats(fightUrls: string): Promise<[FightStats,
 
     // Loop through each fight URL, scrape the fight stats for each fighter, and return an array of FightStats
     for (const url of statUrl){
+        console.log('='.repeat(100))
+        console.log(`Processing per fight stats for event: ${url}`)
         const statTable: string[] = []
         const fightStats: string[] = []
         const $ = await fetchPage(url)
@@ -78,7 +87,6 @@ export async function parseFighterStats(fightUrls: string): Promise<[FightStats,
         //get fighter id
         $('a.b-link.b-fight-details__person-link').each((_,el) => {
             const href = $(el).attr('href')
-            console.log(href)
             fighterIds.push(href ? href.split('/fighter-details/')[1].trim() : '')
         })
 
@@ -191,7 +199,7 @@ export async function parseFighterStats(fightUrls: string): Promise<[FightStats,
                 timeControlled: parseTime(statPair['Ctrl'][0]),
             },
         };
-        // console.log(fighter2Stats)
+        console.log(`${fighter1Stats.fighterName} vs. ${fighter2Stats.fighterName}`)
         statResult.push([fighter1Stats, fighter2Stats]);
     }   
     return statResult

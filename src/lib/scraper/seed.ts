@@ -1,4 +1,4 @@
-import { insertAllFighters, insertAllFights } from "./pipeline";
+import { insertAllFighters, insertAllFights, syncNewFights } from "./pipeline";
 import { closeBrowser } from "./utils";
 
 const fn = process.argv[2];
@@ -12,6 +12,10 @@ const runners: Record<string, () => Promise<void>> = {
         await insertAllFights();
         console.log("All fights inserted into the database successfully.");
   },
+  syncNewFights: async () => {
+    await syncNewFights();
+    console.log("FightResult table is now up-to-date")
+  }
 };
 
 const run = runners[fn];

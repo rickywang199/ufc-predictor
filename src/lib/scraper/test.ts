@@ -1,8 +1,9 @@
 import { fetchPage, closeBrowser } from "./utils";
 import { parseFighterDetails, processSingleFighterTott } from "./fighter";
 import { parseEventDetails, parseFightStats } from "./event";
-import { parseFighterStats } from "./stat";
+import { parsePerFightFighterStats } from "./stat";
 import { combineAllFighterStats, insertFightersIntoDB, insertFightsIntoDB, insertPerFightStatsIntoDB } from "./pipeline";
+import { PerFightStats } from "@prisma/client";
 
 
 // Reads the first CLI argument to determine which function to run
@@ -53,7 +54,7 @@ const runners: Record<string, () => Promise<void>> = {
 
   // Scrapes per-fight stats for every fight in a specific event
     stats: async () => {
-        console.log(await parseFighterStats('http://ufcstats.com/event-details/48544433372ecfa6'));
+        console.log(await parsePerFightFighterStats('http://ufcstats.com/event-details/48544433372ecfa6'));
     },
 
     // Combines fighter stats for a single event by passing its URL directly, bypassing the full listing scrape
@@ -94,8 +95,11 @@ const runners: Record<string, () => Promise<void>> = {
 
     insertPerFightStatsIntoDB: async() => {
         const events = await parseEventDetails();
-        for (const event of events.slice (0, 5)) {
-            await insertPerFightStatsIntoDB(event.eventUrl)
+        for (const event of events.slice (0, 3)) {
+            const perFightStats = await parsePerFightFighterStats(event.eventUrl);
+            for (const [fighter1stats, fighter2stats] of perFightStats){
+                await insertPerFightStatsIntoDB(fighter1stats,fighter2stats);
+            }
         }
     }
 
