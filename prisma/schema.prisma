@@ -132,8 +132,8 @@ model Fighter{
 model FightResults {
   id String @id @default(cuid())
   ufcFightId        String  @unique
-  fighter1Id        String
-  fighter2Id        String
+  ufcStatsId1        String
+  ufcStatsId2        String
 
   fighterStatus1    fightStatus
   fighterStatus2    fightStatus
@@ -149,8 +149,8 @@ model FightResults {
   roundsScheduled   Int?
   fightDetails      String?  // fight details like: "Emmett def. Vallejos via KO/TKO (punches) at 4:59 of Round 1"
 
-  fighter1 Fighter @relation("fighter1", fields: [fighter1Id], references: [ufcStatsId])
-  fighter2 Fighter @relation("fighter2", fields: [fighter2Id], references: [ufcStatsId])
+  fighter1 Fighter @relation("fighter1", fields: [ufcStatsId1], references: [ufcStatsId])
+  fighter2 Fighter @relation("fighter2", fields: [ufcStatsId2], references: [ufcStatsId])
 
   perFightStats PerFightStats[]
 }
@@ -158,18 +158,18 @@ model FightResults {
 
 model PerFightStats{
   id  String      @id @default(cuid())
-  fighterId       String
-  fightResultsId  String
+  ufcStatsId       String 
+  ufcFightId       String 
 
   perStrikingStatsId    String  @unique
   perGrapplingStatsId   String  @unique
 
-  fighter Fighter @relation(fields: [fighterId], references: [id])
-  fightResult FightResults @relation(fields: [fightResultsId], references: [id])
+  fighter Fighter @relation(fields: [ufcStatsId], references: [ufcStatsId])
+  fightResult FightResults @relation(fields: [ufcFightId], references: [ufcFightId])
   perStrikingStats PerStrikingStats @relation(fields: [perStrikingStatsId], references: [id], onDelete: Cascade)
   perGrapplingStats PerGrapplingStats @relation(fields: [perGrapplingStatsId], references: [id], onDelete: Cascade)
 
-  @@unique([fighterId, fightResultsId])  
+  @@unique([ufcStatsId, ufcFightId])  
 }
 
 model PerStrikingStats{

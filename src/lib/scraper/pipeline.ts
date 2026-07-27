@@ -5,38 +5,12 @@ import { FighterClass, generateAlphabeticalUrlFighter, parseFighterDetails, proc
 
 
 const prisma = new PrismaClient();
-
-//  1. Scrape + insert fighters
-//   - Use parseFightDetails + parseFighterTott to get fighter info
-//   - Insert into Fighter table
-//   - This has to come first since everything else FK references Fighter
-
-//   2. Scrape + insert events + fight results
-//   - Use parseEventDetails to get event/fight data
-//   - Insert into FightResults (links fighter1Id + fighter2Id → needs fighters from step 1)
-
-//   3. Scrape + insert per-fight stats
-//   - Use parseFighterStats to get raw fight stats
-//   - Insert PerStrikingStats + PerGrapplingStats first (no FK dependencies)
-//   - Then insert PerFightStats linking them to Fighter + FightResults
-
-//   4. Compute + insert averages
-//   - Query all PerFightStats for each fighter
-//   - Compute averages
-//   - Insert AvgStrikingStats + AvgGrapplingStats first, then AvgFighterStats
-
-
-//inserting fighters into the database
-//will use parseFighterDetials and ParseFighterTott to get the fighter details and then insert them into the database
-//insert them into the fighter Table and use the UFCStats profile URL as the stable key
-
-
-
+//---------------------------------------------------------------------------
 //inserting all fighters into the database
+//---------------------------------------------------------------------------
 export async function insertFightersIntoDB(fighters: FighterClass[]) {
     for (const fighter of fighters) {
         const [firstName, lastName] = fighter.fighterName.split(' ');
-
         const [wins, losses, draws] = fighter.fighterRecord.replace('Record: ', '').replace(/\(.*\)/, '').split('-').map(Number);
         const ncMatch = fighter.fighterRecord.match(/\((\d+)?\s*NC\)/i);
         const noContests = ncMatch ? Number(ncMatch[1] ?? 1) : 0;
@@ -46,12 +20,8 @@ export async function insertFightersIntoDB(fighters: FighterClass[]) {
         const stance = fighter.fighterStance;
         const dateOfBirth = fighter.fighterDateOfBirth;
         const ufcStatsProfileUrl = fighter.fighterURL;
-
         const fighterId = ufcStatsProfileUrl.split('/fighter-details/')[1].trim();
-
         console.log(`Inserting fighter: ${firstName} ${lastName}, ID: ${fighterId}`);
-
-        
         await prisma.fighter.upsert({
             where: { ufcStatsId: fighterId },
             update: {
@@ -85,14 +55,15 @@ export async function insertFightersIntoDB(fighters: FighterClass[]) {
     }
     return fighters
 }
-
-
+//---------------------------------------------------------------------------
+//top-level driver for insertFightersIntoDB: scrape the alphabetical listing, 
+// then for each fighter scrape their details and insert them.
+//---------------------------------------------------------------------------
 export async function insertAllFighters(){
     const listOfAlphabeticalUrls = generateAlphabeticalUrlFighter()
     const fighterDetails = await parseFighterDetails(listOfAlphabeticalUrls)
     const allFighters: FighterClass[] = []
     const batchSize = 5
-
     for (let i = 0; i < fighterDetails.length; i += batchSize) {
         const batch = fighterDetails.slice(i, i + batchSize)
         const results = await Promise.allSettled(batch.map(f => processSingleFighterTott(f)))
@@ -106,19 +77,14 @@ export async function insertAllFighters(){
         allFighters.push(...fighters)
         await new Promise(resolve => setTimeout(resolve, 1000))
     }
-
     return allFighters
 }
-
-
-
-
+//---------------------------------------------------------------------------------------------------------
 // eventUrls: optional list of specific event URLs to process directly, skipping the listing page scrape.
 // If omitted, scrapes all completed events from the listing page.
+//---------------------------------------------------------------------------------------------------------
 export async function combineAllFighterStats(eventUrls?: string[]): Promise<Map<string, FightStats[]>>{
-
     const fighterStatsMap: Map<string, FightStats[]> = new Map();
-
     // If specific event URLs are provided, wrap them in the EventDetail shape directly.
     // Otherwise, scrape the full listing page to get all events.
     const events = eventUrls ? eventUrls.map(url => ({ eventUrl: url })) : await parseEventDetails()
@@ -139,19 +105,17 @@ export async function combineAllFighterStats(eventUrls?: string[]): Promise<Map<
     }
     return fighterStatsMap
 }
-
-
+//--------------------------------------------------------------------------------------------------
 // Inserts one event's fights into FightResults, linking fighter1Id/fighter2Id to the Fighter table.
 // Takes a single event's metadata plus its fights; the caller (insertAllFights) loops over events.
+//--------------------------------------------------------------------------------------------------
 export async function insertFightsIntoDB(event: EventMeta, fights: FightDetail[]) {
     for (const fight of fights) {
         const ufcFightId = fight.fightId;
         const fighter1Id = fight.fighter1Id;
         const fighter2Id = fight.fighter2Id;
-
         const fighter1Status = fight.fighter1Result;
         const fighter2Status = fight.fighter2Result;
-
         const eventName = event.eventName;
         const eventUrl = event.eventUrl;
         const eventLocation = event.location;
@@ -162,17 +126,15 @@ export async function insertFightsIntoDB(event: EventMeta, fights: FightDetail[]
         const fightDescription = fight.fightDescription;
         const roundsLasted = fight.roundsLasted;
         const roundsScheduled = fight.roundsScheduled;
-
         console.log(`Inserting fight: ${fightBout}, ID: ${ufcFightId}`);
-
         // A fight can reference a fighter that isn't seeded yet — that trips the
         // FK constraint. Warn and skip so one missing fighter doesn't halt the run.
         try {
             await prisma.fightResults.upsert({
                 where: { ufcFightId: ufcFightId },
                 update: {
-                    fighter1Id: fighter1Id,
-                    fighter2Id: fighter2Id,
+                    ufcStatsId1: fighter1Id,
+                    ufcStatsId2: fighter2Id,
                     fighterStatus1: fighter1Status,
                     fighterStatus2: fighter2Status,
                     eventName: eventName,
@@ -188,8 +150,8 @@ export async function insertFightsIntoDB(event: EventMeta, fights: FightDetail[]
                 },
                 create: {
                     ufcFightId: ufcFightId,
-                    fighter1Id: fighter1Id,
-                    fighter2Id: fighter2Id,
+                    ufcStatsId1: fighter1Id,
+                    ufcStatsId2: fighter2Id,
                     fighterStatus1: fighter1Status,
                     fighterStatus2: fighter2Status,
                     eventName: eventName,
@@ -210,10 +172,10 @@ export async function insertFightsIntoDB(event: EventMeta, fights: FightDetail[]
         }
     }
 }
-
-
-// Top-level driver: scrape the event listing, then for each event scrape its
+//----------------------------------------------------------------------------------------------------
+// Top-level driver for insertFightsIntoDB: scrape the event listing, then for each event scrape its
 // fights and insert them. Fights are only fetched for events actually processed.
+//----------------------------------------------------------------------------------------------------
 export async function insertAllFights() {
     const events = await parseEventDetails();
     const batchSize = 3;
@@ -234,5 +196,51 @@ export async function insertAllFights() {
         }
         console.log(`Inserted batch of ${insertedCount} events into the database.`);
         await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+}
+
+//----------------------------------------------------------------------------------------------------
+//insert all the per-fight stats for every fight in a specific event into the database
+//----------------------------------------------------------------------------------------------------
+export async function insertPerFightStatsIntoDB(eventUrl: string) {
+    const fightStats = await parseFighterStats(eventUrl);
+    for (const [fighter1Stats, fighter2Stats] of fightStats) {
+        try {
+            await prisma.perFightStats.upsert({
+                where: { ufcStatsId_ufcFightId:{
+                            ufcStatsId : fighter1Stats.fighterId,
+                            ufcFightId : fighter1Stats.fightId
+                            }},
+                update: {
+                    perStrikingStats: {update: fighter1Stats.strikingStats},
+                    perGrapplingStats: {update: fighter1Stats.grapplingStats}
+                },
+                create: {
+                    fighter: {connect: {ufcStatsId: fighter1Stats.fighterId}},
+                    fightResult: {connect: {ufcFightId: fighter1Stats.fightId}},
+                    perStrikingStats: {create: fighter1Stats.strikingStats},
+                    perGrapplingStats: {create: fighter1Stats.grapplingStats}
+                }
+            });
+            await prisma.perFightStats.upsert({
+                where: { ufcStatsId_ufcFightId:{
+                            ufcStatsId : fighter2Stats.fighterId,
+                            ufcFightId : fighter2Stats.fightId
+                            }},
+                update: {
+                    perStrikingStats: {update: fighter2Stats.strikingStats},
+                    perGrapplingStats: {update: fighter2Stats.grapplingStats}
+                },
+                create: {
+                    fighter: {connect: {ufcStatsId: fighter2Stats.fighterId}},
+                    fightResult: {connect: {ufcFightId: fighter2Stats.fightId}},
+                    perStrikingStats: {create: fighter2Stats.strikingStats},
+                    perGrapplingStats: {create: fighter2Stats.grapplingStats}
+                }
+            });
+        } catch (err) {
+            console.warn(`Skipping fight stats for fight ${fighter1Stats.fightId}: ${err instanceof Error ? err.message : err}`);
+            continue;
+        }
     }
 }

@@ -2,7 +2,7 @@ import { fetchPage, closeBrowser } from "./utils";
 import { parseFighterDetails, processSingleFighterTott } from "./fighter";
 import { parseEventDetails, parseFightStats } from "./event";
 import { parseFighterStats } from "./stat";
-import { combineAllFighterStats, insertFightersIntoDB, insertFightsIntoDB } from "./pipeline";
+import { combineAllFighterStats, insertFightersIntoDB, insertFightsIntoDB, insertPerFightStatsIntoDB } from "./pipeline";
 
 
 // Reads the first CLI argument to determine which function to run
@@ -89,6 +89,13 @@ const runners: Record<string, () => Promise<void>> = {
         for (const event of events.slice(0, 5)) {
             const fights = await parseFightStats(event.eventUrl);
             await insertFightsIntoDB(event, fights);
+        }
+    },
+
+    insertPerFightStatsIntoDB: async() => {
+        const events = await parseEventDetails();
+        for (const event of events.slice (0, 5)) {
+            await insertPerFightStatsIntoDB(event.eventUrl)
         }
     }
 
