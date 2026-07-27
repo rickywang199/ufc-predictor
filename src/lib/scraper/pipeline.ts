@@ -159,6 +159,7 @@ export async function insertFightsIntoDB(event: EventMeta, fights: FightDetail[]
         const fightDate = event.date;
         const fightWeightClass = fight.fightWeightClass;
         const methodOfVictory = fight.methodOfVictory;
+        const fightDescription = fight.fightDescription;
         const roundsLasted = fight.roundsLasted;
         const roundsScheduled = fight.roundsScheduled;
 
@@ -181,6 +182,7 @@ export async function insertFightsIntoDB(event: EventMeta, fights: FightDetail[]
                     fightDate: fightDate,
                     fightWeightClass: fightWeightClass,
                     methodOfVictory: methodOfVictory,
+                    fightDetails: fightDescription,
                     roundsLasted: roundsLasted,
                     roundsScheduled: roundsScheduled
                 },
@@ -197,6 +199,7 @@ export async function insertFightsIntoDB(event: EventMeta, fights: FightDetail[]
                     fightDate: fightDate,
                     fightWeightClass: fightWeightClass,
                     methodOfVictory: methodOfVictory,
+                    fightDetails: fightDescription,
                     roundsLasted: roundsLasted,
                     roundsScheduled: roundsScheduled
                 }

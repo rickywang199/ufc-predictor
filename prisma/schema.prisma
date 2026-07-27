@@ -147,6 +147,7 @@ model FightResults {
   methodOfVictory   String?
   roundsLasted      Int?
   roundsScheduled   Int?
+  fightDetails      String?  // fight details like: "Emmett def. Vallejos via KO/TKO (punches) at 4:59 of Round 1"
 
   fighter1 Fighter @relation("fighter1", fields: [fighter1Id], references: [ufcStatsId])
   fighter2 Fighter @relation("fighter2", fields: [fighter2Id], references: [ufcStatsId])
