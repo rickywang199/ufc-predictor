@@ -68,7 +68,7 @@ describe('parseEventDetails', () => {
   }, 60000); // 60s timeout — scraping can take some time
 });
 
-describe('parseFighterStats', () => {
+describe('parsePerFightStats', () => {
   it('returns the correct stats for UFC 259: Blachowicz vs. Adesanya', async () => {
     const fightUrl = 'http://ufcstats.com/event-details/6e2b1d631832921d'; 
     const result = await parseFightStats(fightUrl);
@@ -88,6 +88,28 @@ describe('parseFighterStats', () => {
     expect(event.roundsScheduled).toBe(5);
     expect(event.fightDescription).toBe('Illegal Knee to Grounded Opponent');
   }, 60000); // 60s timeout 
+});
+
+describe('parsePerFightStats', () =>{
+  it('returns the correct stats for UFC 11(EDGECASES)', async () => {
+    const fightUrl = 'http://ufcstats.com/event-details/6ceff86fae4f6b3b'; 
+    const result = await parseFightStats(fightUrl);
+
+    expect(result).toHaveLength(8); // 15 fights on this card
+
+    const event = result[0];
+    expect(event.fightName).toBe('Scott Ferrozz0 vs. David Abbott');
+    expect(event.fightId).toBe('9f6a7aee1fce539a');
+    expect(event.fighter1Id).toBe('977081bc01197656');
+    expect(event.fighter2Id).toBe('b361180739bed4b0');
+    expect(event.fighter1Result).toBe(fightStatus.WON);
+    expect(event.fighter2Result).toBe(fightStatus.LOST);
+    expect(event.fightWeightClass).toBe('Open Weight Bout');
+    expect(event.methodOfVictory).toBe('Decision - Unanimous');
+    expect(event.roundsLasted).toBe(2);
+    expect(event.roundsScheduled).toBe(3);
+    expect(event.fightDescription).toBe('');
+  })
 });
 
 

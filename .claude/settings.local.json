@@ -2,7 +2,11 @@
   "permissions": {
     "allow": [
       "Bash(npx tsc *)",
-      "Bash(npx prisma *)"
+      "Bash(npx prisma *)",
+      "mcp__ide__getDiagnostics",
+      "Bash(npx tsx *)",
+      "Bash(rm -f scripts_check_tmp.ts)",
+      "Bash(node -e ' *)"
     ]
   }
 }

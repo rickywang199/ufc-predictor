@@ -1,5 +1,5 @@
 import { parseEventDetails, parseFightStats, EventMeta, FightDetail } from "./event";
-import { parsePerFightFighterStats, FightStats } from "./stat";
+import { parsePerFightStats, FightStats } from "./stat";
 import { PrismaClient } from "@prisma/client";
 import { FighterClass, generateAlphabeticalUrlFighter, parseFighterDetails, processSingleFighterTott } from "./fighter";
 
@@ -10,7 +10,12 @@ const prisma = new PrismaClient();
 //---------------------------------------------------------------------------
 export async function insertFightersIntoDB(fighters: FighterClass[]) {
     for (const fighter of fighters) {
-        const [firstName, lastName] = fighter.fighterName.split(' ');
+        // Mononym fighters (e.g. "Rongzhu") have a single-token name: keep first name
+        // empty and put the name in last (matches existing rows). Multi-token names keep
+        // the first token as first name and join the rest so nothing is dropped.
+        const nameParts = fighter.fighterName.trim().split(/\s+/);
+        const firstName = nameParts.length > 1 ? nameParts[0] : '';
+        const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : nameParts[0];
         const [wins, losses, draws] = fighter.fighterRecord.replace('Record: ', '').replace(/\(.*\)/, '').split('-').map(Number);
         const ncMatch = fighter.fighterRecord.match(/\((\d+)?\s*NC\)/i);
         const noContests = ncMatch ? Number(ncMatch[1] ?? 1) : 0;
@@ -66,7 +71,7 @@ export async function insertAllFighters(){
     const batchSize = 5
     for (let i = 0; i < fighterDetails.length; i += batchSize) {
         const batch = fighterDetails.slice(i, i + batchSize)
-        const results = await Promise.allSettled(batch.map(f => processSingleFighterTott(f)))
+        const results = await Promise.allSettled(batch.map(f => processSingleFighterTott(f[3])))
         const fighters = results.filter((r): 
         r is PromiseFulfilledResult<FighterClass> => r.status === 'fulfilled').map(r => r.value)
         for (const r of results) {
@@ -89,7 +94,7 @@ export async function combineAllFighterStats(eventUrls?: string[]): Promise<Map<
     // Otherwise, scrape the full listing page to get all events.
     const events = eventUrls ? eventUrls.map(url => ({ eventUrl: url })) : await parseEventDetails()
     for (const event of events){
-        const fightDetails = await parsePerFightFighterStats(event.eventUrl)
+        const fightDetails = await parsePerFightStats(event.eventUrl)
         for (const [fighter1Stats, fighter2Stats] of fightDetails){
             if (!fighterStatsMap.has(fighter1Stats.fighterName)) {
                 fighterStatsMap.set(fighter1Stats.fighterName, [fighter1Stats]);
@@ -244,10 +249,10 @@ export async function insertPerFightStatsIntoDB(fighter1Stats: FightStats, fight
 
 export async function insertAllPerFightStats (){
     const events = await parseEventDetails();
-    const batchSize = 5;
+    const batchSize = 1;
     for (let i = 0; i < events.length; i += batchSize) {
         const batch = events.slice(i, i + batchSize);
-        const results = await Promise.allSettled(batch.map(event => parsePerFightFighterStats(event.eventUrl)));
+        const results = await Promise.allSettled(batch.map(event => parsePerFightStats(event.eventUrl)));
         // results[j] corresponds to batch[j] (allSettled preserves order) — keep the
         // index so each event's metadata stays paired with its own fights.
         let insertedCount = 0;
@@ -269,9 +274,9 @@ export async function insertAllPerFightStats (){
 }
 
 //----------------------------------------------------
-// syncs the fightResult database up to date
+// syncs the fightResult database table up to date
 //----------------------------------------------------
-export async function syncNewFights(){
+export async function syncNewFightsAndFighters(){
     const events = await parseEventDetails();
     for (const event of events){
         const fights = await parseFightStats(event.eventUrl)
@@ -284,7 +289,40 @@ export async function syncNewFights(){
             console.log(`Reached already-seeded event "${event.eventName}" — stopping.`);
             break;   // everything below is older and already in the DB
         }
+        for (const fight of fights){
+            for(const ufcStatsId of [fight.fighter1Id,fight.fighter2Id]){    
+                const url = `http://ufcstats.com/fighter-details/${ufcStatsId}`;
+                try{
+                    const fighter = await processSingleFighterTott(url)
+                    await insertFightersIntoDB([fighter])  
+                    }
+                catch (error){
+                    console.log('Failed to process fighter Tott', error)
+                    }
+                }
+            }
         await insertFightsIntoDB(event, fights);
     }
 }
 
+//---------------------------------------------------------
+//syncs the perFightStats database table up to date
+//---------------------------------------------------------
+export async function syncNewPerFightStats() {
+    const events = await parseEventDetails();
+    for (const event of events) {
+        const pairs = await parsePerFightStats(event.eventUrl);
+        if (pairs.length === 0) continue;
+        const [f1] = pairs[0];
+        const exists = await prisma.perFightStats.findUnique({
+            where: { ufcStatsId_ufcFightId: { ufcStatsId: f1.fighterId, ufcFightId: f1.fightId } },
+        });
+        if (exists) {
+            console.log(`Reached already-seeded stats for "${event.eventName}" — stopping.`);
+            break;
+        }
+        for (const [fighter1Stats, fighter2Stats] of pairs) {
+            await insertPerFightStatsIntoDB(fighter1Stats, fighter2Stats);
+        }
+    }
+}

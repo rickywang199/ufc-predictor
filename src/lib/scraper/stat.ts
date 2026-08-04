@@ -50,17 +50,28 @@ parses raw fight infos from events into FightStat classes
 @returns - an array of [FightStats, FightStats] the pair indicating two fighters that participated in a fight
 -----------------------------------------------------------------------------------------------
 */
-export async function parsePerFightFighterStats(fightUrls: string): Promise<[FightStats,FightStats][]>{
+export async function parsePerFightStats(fightUrls: string): Promise<[FightStats,FightStats][]>{
 //go into each fight url and scrape the fight stats for each fighter and return it as an array of FightStats
 
-    // Helper functions to parse specific stat formats
-    const parseLanded = (val: string) => {return parseInt(val.split(' of ')[0])};
-    const parsePct = (val: string): number | null => 
-                                    {if (val === '---') return null; 
-                                        const temp = parseFloat(val.replace('%', '')); return temp/100;}
+    // Helper functions to parse specific stat formats.
+    // Counts default to 0 on any sentinel ("--", blank); percentages default to null.
+    const parseLanded = (val: string) => {
+        const n = parseInt(val.split(' of ')[0]);
+        return isNaN(n) ? 0 : n;
+    };
+    const parseCount = (val: string) => {
+        const n = parseInt(val);
+        return isNaN(n) ? 0 : n;
+    };
+    const parsePct = (val: string): number | null => {
+        const n = parseFloat(val.replace('%', ''));
+        return isNaN(n) ? null : n / 100;
+    };
     const parseTime = (val: string) => {
-        const [minutes, seconds] = val.split(':').map(Number);
-        return minutes * 60 + seconds;}
+    if (!val || !val.includes(':')) return 0;   // "--" or blank → no control time
+    const [minutes, seconds] = val.split(':').map(Number);
+    if (isNaN(minutes) || isNaN(seconds)) return 0;
+    return minutes * 60 + seconds;};
 
     const statUrl: string[] = []
     const statResult: [FightStats,FightStats][] = []
@@ -76,13 +87,13 @@ export async function parsePerFightFighterStats(fightUrls: string): Promise<[Fig
 
     // Loop through each fight URL, scrape the fight stats for each fighter, and return an array of FightStats
     for (const url of statUrl){
+        const fightId = url.split('/fight-details/')[1].trim()
         console.log('='.repeat(100))
-        console.log(`Processing per fight stats for event: ${url}`)
+        console.log(`Processing per fight stats for fight [${fightId}]: ${url}`)
         const statTable: string[] = []
         const fightStats: string[] = []
         const $ = await fetchPage(url)
 
-        const fightId = url.split('/fight-details/')[1].trim()
         const fighterIds: string[] = []
         //get fighter id
         $('a.b-link.b-fight-details__person-link').each((_,el) => {
@@ -106,6 +117,12 @@ export async function parsePerFightFighterStats(fightUrls: string): Promise<[Fig
         $('tbody.b-fight-details__table-body td.b-fight-details__table-col p.b-fight-details__table-text').each((_,el) => {
             fightStats.push($(el).text().trim())
         })
+
+        // Old fights can have no stat table at all — skip rather than fabricate a row of zeros.
+        if (statTable.length === 0) {
+            console.warn(`Skipping fight ${fightId}: no stat table (unrecorded fight)`);
+            continue;
+        }
 
         // Ensure that the number of fight stats matches the expected count based on the stat table
         if (fightStats.length !== statTable.length * 2) {
@@ -132,7 +149,7 @@ export async function parsePerFightFighterStats(fightUrls: string): Promise<[Fig
             fighterId: fighter1Id,
             fightId: fightId,
             strikingStats: {
-                kd: parseInt(statPair['KD'][0]),
+                kd: parseCount(statPair['KD'][0]),
                 sigStr: parseLanded(statPair['Sig. str.'][0]),
                 sigStrPct: parsePct(statPair['Sig. str. %'][0]),
                 totalStr: parseLanded(statPair['Total str.'][0]),
@@ -147,18 +164,18 @@ export async function parsePerFightFighterStats(fightUrls: string): Promise<[Fig
                 headAbs: parseLanded(statPair['Head'][1]),
                 bodyAbs: parseLanded(statPair['Body'][1]),
                 legAbs: parseLanded(statPair['Leg'][1]),
-                kdReceived: parseInt(statPair['KD'][1]),
+                kdReceived: parseCount(statPair['KD'][1]),
             },
             grapplingStats: {
                 td: parseLanded(statPair['Td'][0]),
                 tdPct: parsePct(statPair['Td %'][0]),
-                subAtt: parseInt(statPair['Sub. att'][0]),
-                reversals: parseInt(statPair['Rev.'][0]),
+                subAtt: parseCount(statPair['Sub. att'][0]),
+                reversals: parseCount(statPair['Rev.'][0]),
                 controlTimeSec: parseTime(statPair['Ctrl'][0]),
-                tdAbsorbed: parseInt(statPair['Td'][1]),
+                tdAbsorbed: parseCount(statPair['Td'][1]),
                 tdDefPct: oppTdPct1 === null? null : oppTdPct1 === 0? 0 : Math.round((1 - oppTdPct1) * 100) / 100,
-                subAttReceived: parseInt(statPair['Sub. att'][1]),
-                reversalsGiven: parseInt(statPair['Rev.'][1]),
+                subAttReceived: parseCount(statPair['Sub. att'][1]),
+                reversalsGiven: parseCount(statPair['Rev.'][1]),
                 timeControlled: parseTime(statPair['Ctrl'][1]),
             },
         };
@@ -169,7 +186,7 @@ export async function parsePerFightFighterStats(fightUrls: string): Promise<[Fig
             fighterId: fighter2Id,
             fightId: fightId,
             strikingStats: {
-                kd: parseInt(statPair['KD'][1]),
+                kd: parseCount(statPair['KD'][1]),
                 sigStr: parseLanded(statPair['Sig. str.'][1]),
                 sigStrPct: parsePct(statPair['Sig. str. %'][1]),
                 totalStr: parseLanded(statPair['Total str.'][1]),
@@ -184,22 +201,22 @@ export async function parsePerFightFighterStats(fightUrls: string): Promise<[Fig
                 headAbs: parseLanded(statPair['Head'][0]),
                 bodyAbs: parseLanded(statPair['Body'][0]),
                 legAbs: parseLanded(statPair['Leg'][0]),
-                kdReceived: parseInt(statPair['KD'][0]),
+                kdReceived: parseCount(statPair['KD'][0]),
             },
             grapplingStats: {
                 td: parseLanded(statPair['Td'][1]),
                 tdPct: parsePct(statPair['Td %'][1]),
-                subAtt: parseInt(statPair['Sub. att'][1]),
-                reversals: parseInt(statPair['Rev.'][1]),
+                subAtt: parseCount(statPair['Sub. att'][1]),
+                reversals: parseCount(statPair['Rev.'][1]),
                 controlTimeSec: parseTime(statPair['Ctrl'][1]),
-                tdAbsorbed: parseInt(statPair['Td'][0]),
+                tdAbsorbed: parseCount(statPair['Td'][0]),
                 tdDefPct: oppTdPct2 === null? null : oppTdPct2 === 0? 0 : Math.round((1 - oppTdPct2) * 100) / 100,
-                subAttReceived: parseInt(statPair['Sub. att'][0]),
-                reversalsGiven: parseInt(statPair['Rev.'][0]),
+                subAttReceived: parseCount(statPair['Sub. att'][0]),
+                reversalsGiven: parseCount(statPair['Rev.'][0]),
                 timeControlled: parseTime(statPair['Ctrl'][0]),
             },
         };
-        console.log(`${fighter1Stats.fighterName} vs. ${fighter2Stats.fighterName}`)
+        console.log(`[${fightId}] ${fighter1Stats.fighterName} vs. ${fighter2Stats.fighterName}`)
         statResult.push([fighter1Stats, fighter2Stats]);
     }   
     return statResult

@@ -180,6 +180,7 @@ export async function parseFightStats(url: string): Promise<FightDetail []> {
         })
         console.log(`-Processing Fight Stats for ${fightDetails[fightDetails.length - 1].fightName}`)
         console.log(fightDetails[fightDetails.length - 1])
+        await new Promise(resolve => setTimeout(resolve, 1000));
     }
     
     return fightDetails

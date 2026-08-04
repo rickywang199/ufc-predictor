@@ -34,7 +34,7 @@ complete the per fight stats
   export async function syncNewPerFightStats() {
       const events = await parseEventDetails();
       for (const event of events) {
-          const pairs = await parsePerFightFighterStats(event.eventUrl);
+          const pairs = await parsePerFightStats(event.eventUrl);
           if (pairs.length === 0) continue;
 
           const [f1] = pairs[0];

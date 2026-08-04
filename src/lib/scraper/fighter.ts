@@ -66,15 +66,15 @@ export interface FighterClass {
   fighterURL: string;
 }
 
-// Visits each fighter's individual profile page and scrapes their tale of the tape:
+// Visits a fighter's individual profile page (by URL) and scrapes their tale of the tape:
 // name, record, height, weight, reach, stance, and date of birth.
-// Returns an array of FighterClass instances.
-export async function processSingleFighterTott(fighter: [string, string, string, string]): Promise<FighterClass> {
+// Driven by URL alone so it works both from the alphabetical listing and from a
+// fighter-details/<ufcStatsId> URL derived from a fight.
+export async function processSingleFighterTott(url: string): Promise<FighterClass> {
     const fighterTott: string[] = []
-    const url = fighter[3]
     const $ = await fetchPage(url)
 
-    const name = `${fighter[0]} ${fighter[1]}`
+    const name = $('span.b-content__title-highlight').text().trim()
     const record = $('span.b-content__title-record').text().trim()
     fighterTott.push(name)
     fighterTott.push(record)
@@ -128,12 +128,3 @@ export async function processSingleFighterTott(fighter: [string, string, string,
     }
     return fighterStats
 }
-// get overall fighterstats
-// already have fighter stance
-// set the fighter class into styles
-
-// after, get fighter's each fight stat - and record the winrate against opponent style and stance, height, reach , weight. 
-
-// record stats vs ortho, vs southpaw, punches, takedown defenses ... and records
-// and vs their styles,                 "                                        "
-
