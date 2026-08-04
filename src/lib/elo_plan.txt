@@ -1,0 +1,140 @@
+Let's design it. There are three parts: schema additions, the ELO math, and the replay algorithm. I'll lay out the design and my recommended defaults, then flag the decisions
+  that are genuinely yours before you write any code.
+
+  1. Schema additions — pre-fight ratings on FightResults
+
+  You need to store each fighter's rating going into the fight (leak-free for training). Six fields (three ELO types × two fighters):
+
+  prisma
+  model FightResults {
+    // … existing …
+    fighter1PreElo           Int?
+    fighter1PreStrikingElo   Int?
+    fighter1PreGrapplingElo  Int?
+    fighter2PreElo           Int?
+    fighter2PreStrikingElo   Int?
+    fighter2PreGrapplingElo  Int?
+  }
+
+  Int? (nullable) so they're empty until the replay populates them. Fighter.totalElo/strikingElo/grapplingElo already exist for the final snapshot.
+
+  2. The ELO math (standard Elo)
+
+  - Start rating: 1500
+  - Expected score: E_A = 1 / (1 + 10^((R_B − R_A)/400))
+  - Actual score S_A: win = 1, loss = 0, draw = 0.5
+  - Update: R_A' = R_A + K * (S_A − E_A) (and R_B symmetrically)
+  - K-factor: 32 is the conventional default (bigger = ratings move faster/noisier). For ~8,800 fights, 24–32 is reasonable.
+  - NO_CONTEST: skip — no rating change for either fighter.
+
+  3. The one real design decision: what "wins" striking/grappling ELO?
+
+  Total ELO is easy — it uses fightStatus (W/L/D). But striking and grappling ELO need a per-fight outcome signal derived from PerFightStats, because "who won the striking
+  exchange" isn't the same as who won the fight. Options:
+
+  - Striking winner = whoever landed more significant strikes (sigStr), maybe weighted by kd.
+  - Grappling winner = a composite of controlTimeSec, takedowns (td), and subAtt.
+
+  You could make these binary (higher value → S=1) or continuous (margin-scaled S between 0 and 1). This choice is yours — it's a modeling decision,not a mechanical one.
+
+  Also: fights missing PerFightStats (the unrecorded ones) have no striking/grappling signal → for those, skip the striking/grappling update but still do the total-ELO update
+  (which only needs W/L).
+
+  My recommendation: build in two passes
+
+  1. Pass 1 — total ELO only. Get the chronological replay working end-to-end: sort by date, snapshot pre-fight ratings onto FightResults, update onW/L, write finals to Fighter.
+  This proves the mechanism with the simplest signal.
+  2. Pass 2 — add striking/grappling once the replay works, layering in the PerFightStats-derived signals.
+
+  Replay skeleton (total ELO first)
+
+  const fights = await prisma.fightResults.findMany({ orderBy: { fightDate: 'asc' } });
+  const rating = new Map<string, number>();           // ufcStatsId → current ELO
+  const get = (id: string) => rating.get(id) ?? 1500;
+
+  for (const f of fights) {
+    const rA = get(f.ufcStatsId1), rB = get(f.ufcStatsId2);
+    // 1. snapshot pre-fight onto the fight row (store rA, rB)
+    // 2. compute S_A from f.fighterStatus1 (skip if NO_CONTEST)
+    // 3. eA = 1/(1+10**((rB-rA)/400)); rating.set(id, r + K*(S-eA)) for both
+  }
+  // after loop: write rating map → Fighter.totalElo
+
+
+  My recommendation: build in two passes
+
+  1. Pass 1 — total ELO only. Get the chronological replay working end-to-end: sort by date, snapshot pre-fight ratings onto FightResults, update onW/L, write finals to Fighter. T
+  (which only needs W/L).
+
+  My recommendation: build in two passes
+
+  1. Pass 1 — total ELO only. Get the chronological replay working end-to-end: sort by date, snapshot pre-fight ratings onto FightResults, update onW/L, write finals
+  - Update: R_A' = R_A + K * (S_A − E_A) (and R_B symmetrically)
+  - K-factor: 32 is the conventional default (bigger = ratings move faster/noisier). For ~8,800 fights, 24–32 is reasonable.
+  - NO_CONTEST: skip — no rating change for either fighter.
+
+  3. The one real design decision: what "wins" striking/grappling ELO?
+
+  Total ELO is easy — it uses fightStatus (W/L/D). But striking and grappling ELO need a per-fight outcome signal derived from PerFightStats, because "who won the
+  striking exchange" isn't the same as who won the fight. Options:
+
+  - Striking winner = whoever landed more significant strikes (sigStr), maybe weighted by kd.
+  - Grappling winner = a composite of controlTimeSec, takedowns (td), and subAtt.
+
+  You could make these binary (higher value → S=1) or continuous (margin-scaled S between 0 and 1). This choice is yours — it's a modeling decision,not a mechanical
+  one.
+
+  Also: fights missing PerFightStats (the unrecorded ones) have no striking/grappling signal → for those, skip the striking/grappling update but still do the
+  total-ELO update (which only needs W/L).
+
+  My recommendation: build in two passes
+
+  1. Pass 1 — total ELO only. Get the chronological replay working end-to-end: sort by date, snapshot pre-fight ratings onto FightResults, update on
+  - Expected score: E_A = 1 / (1 + 10^((R_B − R_A)/400))
+  - Actual score S_A: win = 1, loss = 0, draw = 0.5
+  - Update: R_A' = R_A + K * (S_A − E_A) (and R_B symmetrically)
+  - K-factor: 32 is the conventional default (bigger = ratings move faster/noisier). For ~8,800 fights, 24–32 is reasonable.
+  - NO_CONTEST: skip — no rating change for either fighter.
+
+  3. The one real design decision: what "wins" striking/grappling ELO?
+
+  Total ELO is easy — it uses fightStatus (W/L/D). But striking and grappling ELO need a per-fight outcome signal derived from PerFightStats, because
+  "who won the striking exchange" isn't the same as who won the fight. Options:
+
+  - Striking winner = whoever landed more significant strikes (sigStr), maybe weighted by kd.
+  - Grappling winner = a composite of controlTimeSec, takedowns (td), and subAtt.
+
+  You could make these binary (higher value → S=1) or continuous (margin-scaled S between 0 and 1). This choice is yours — it's a modeling decision,
+  not a mechanical one.
+
+  Also: fights missing PerFightStats (the unrecorded ones) have no striking/grappling signal → for those, skip the striking/grappling update but
+  still do the total-ELO update (which only needs W/L).
+
+  My recommendation: build in two passes
+
+  1. Pass 1 — total ELO only. Get the chronological replay working end-to-end: sort by date, snapshot pre-fight ratings onto FightResults, update on
+  W/L, write finals to Fighter. This proves the mechanism with the simplest signal.
+  2. Pass 2 — add striking/grappling once the replay works, layering in the PerFightStats-derived signals.
+
+  Replay skeleton (total ELO first)
+
+  const fights = await prisma.fightResults.findMany({ orderBy: { fightDate: 'asc' } });
+  const rating = new Map<string, number>();           // ufcStatsId → current ELO
+  const get = (id: string) => rating.get(id) ?? 1500;
+
+  for (const f of fights) {
+    const rA = get(f.ufcStatsId1), rB = get(f.ufcStatsId2);
+    // 1. snapshot pre-fight onto the fight row (store rA, rB)
+    // 2. compute S_A from f.fighterStatus1 (skip if NO_CONTEST)
+    // 3. eA = 1/(1+10**((rB-rA)/400)); rating.set(id, r + K*(S-eA)) for both
+  }
+  // after loop: write rating map → Fighter.totalElo
+
+  ---
+  Before you write it, three things to lock in — I'd suggest my defaults unless you feel otherwise:
+
+  1. K-factor & start rating: K=32, start 1500? (or lower K for stability)
+  2. Scope for the first build: total ELO only, then add striking/grappling? (recommended)
+  3. Striking/grappling signal (for pass 2): binary (more sig strikes / more control+TD) or continuous margin?
+
+  How do you want to set those three?
