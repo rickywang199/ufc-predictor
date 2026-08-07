@@ -131,7 +131,7 @@ model Fighter{
 
 model FightResults {
   id String @id @default(cuid())
-  ufcFightId        String  @unique
+  ufcFightId         String  @unique
   ufcStatsId1        String
   ufcStatsId2        String
 
@@ -148,6 +148,13 @@ model FightResults {
   roundsLasted      Int?
   roundsScheduled   Int?
   fightDetails      String?  // fight details like: "Emmett def. Vallejos via KO/TKO (punches) at 4:59 of Round 1"
+
+  fighter1PreElo            Int?
+  fighter1PreStrikingElo    Int?
+  fighter1PreGrapplingElo   Int?
+  fighter2PreElo            Int?
+  fighter2PreStrikingElo    Int?
+  fighter2PreGrapplingElo   Int?
 
   fighter1 Fighter @relation("fighter1", fields: [ufcStatsId1], references: [ufcStatsId])
   fighter2 Fighter @relation("fighter2", fields: [ufcStatsId2], references: [ufcStatsId])

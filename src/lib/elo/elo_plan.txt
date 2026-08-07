@@ -1,0 +1,123 @@
+Step 1 — Create the file
+
+  src/lib/elo/computeElo.ts. One exported async function, e.g. replayElo(). It reads all fights, replays chronologically, writes pre-fight snapshots
+  back to each FightResults row, and writes finals to Fighter.
+
+  Step 2 — The constants and helpers
+
+  const K = 32;
+  const START = 1500;
+
+  const rating = new Map<string, number>();       // ufcStatsId → current ELO
+  const get = (id: string) => rating.get(id) ?? START;
+
+  const expected = (rA: number, rB: number) =>
+    1 / (1 + 10 ** ((rB - rA) / 400));
+
+  Step 3 — Map fightStatus → actual score
+
+  Your enum is WON | LOST | TIED | CANCELED (not a NO_CONTEST enum — that lives in the methodOfVictory string). So:
+
+  function scoreFor(status: fightStatus): number | null {
+    switch (status) {
+      case "WON":  return 1;
+      case "LOST": return 0;
+      case "TIED": return 0.5;
+      case "CANCELED": return null;   // skip — no update
+    }
+  }
+
+  Decision point: you also want to skip true no-contests. Since methodOfVictory is a String?, guard with something like if 
+  (f.methodOfVictory?.includes("NC") || status === "CANCELED") skip. Check what your scraper actually writes there before finalizing that string
+  match.
+
+  Step 4 — Load fights in order
+
+  const rating = new Map<string, number>();       // ufcStatsId → current ELO
+  const get = (id: string) => rating.get(id) ?? START;
+
+  const expected = (rA: number, rB: number) =>
+  src/lib/elo/computeElo.ts. One exported async function, e.g. replayElo(). It reads all fights, replays chronologically, writes pre-fight snapshots
+  back to each FightResults row, and writes finals to Fighter.
+
+  Step 2 — The constants and helpers
+
+  const K = 32;
+  const START = 1500;
+
+  const rating = new Map<string, number>();       // ufcStatsId → current ELO
+  const get = (id: string) => rating.get(id) ?? START;
+
+  const expected = (rA: number, rB: number) =>
+    1 / (1 + 10 ** ((rB - rA) / 400));
+
+  Step 3 — Map fightStatus → actual score
+
+  Your enum is WON | LOST | TIED | CANCELED (not a NO_CONTEST enum — that lives in the methodOfVictory string). So:
+
+  function scoreFor(status: fightStatus): number | null {
+    switch (status) {
+      case "WON":  return 1;
+      case "LOST": return 0;
+      case "TIED": return 0.5;
+      case "CANCELED": return null;   // skip — no update
+    }
+  }
+
+  Decision point: you also want to skip true no-contests. Since methodOfVictory is a String?, guard with something like if
+  (f.methodOfVictory?.includes("NC") || status === "CANCELED") skip. Check what your scraper actually writes there before finalizing that string
+  match.
+
+  Step 4 — Load fights in order
+
+  const fights = await prisma.fightResults.findMany({
+    orderBy: { fightDate: "asc" },
+  });
+
+  Ties on fightDate (same-day events) don't matter much for total ELO — process in returned order.
+
+  Step 5 — The replay loop
+
+  For each fight:
+
+  for (const f of fights) {
+    const rA = get(f.ufcStatsId1);
+    const rB = get(f.ufcStatsId2);
+
+    // 5a. snapshot pre-fight ratings (collect for a later write)
+    //     f.id → { fighter1PreElo: rA, fighter2PreElo: rB }
+
+    const sA = scoreFor(f.fighterStatus1);
+    if (sA === null) continue;              // canceled/NC: no update
+    const sB = 1 - sA;                      // TIED → 0.5/0.5
+
+    const eA = expected(rA, rB);
+    const eB = 1 - eA;
+
+    rating.set(f.ufcStatsId1, Math.round(rA + K * (sA - eA)));
+    rating.set(f.ufcStatsId2, Math.round(rB + K * (sB - eB)));
+  }
+
+  Note you snapshot before the update — that's what makes the pre-fight columns leak-free for training.
+
+  Step 6 — Persist
+
+  Two writes, both best done in batches inside a transaction:
+
+  1. Pre-fight snapshots — one update per fight row (fighter1PreElo, fighter2PreElo). ~8,800 updates; wrap in prisma.$transaction or chunk them.
+  2. Finals — loop the rating map, update each Fighter.totalElo.
+
+  await prisma.$transaction(
+    snapshots.map(s =>
+      prisma.fightResults.update({ where: { id: s.id }, data: s.data })
+    )
+  );
+
+  For 8.8k rows, chunk into batches (~500) to avoid a giant single transaction.
+
+  Step 7 — Run it
+
+  Add a throwaway runner (e.g. src/lib/elo/run.ts calling replayElo()), execute with npx tsx src/lib/elo/run.ts, then spot-check in npx prisma studio
+  — top totalElo fighters should look sane (champions high).
+
+  ---
