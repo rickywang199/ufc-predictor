@@ -1,94 +1,85 @@
 import { PrismaClient } from "@prisma/client";
-import { expectedScore, updateElo, BASE_ELO } from "./elo_math";
+import { replay } from "./replay";
 
 // Standalone script client (not the server-only Next.js singleton in ../db).
 const prisma = new PrismaClient();
 
-//reads all fights from the database and replays them in order to compute Elo ratings for all fighters
-//from the beginning of time to the present
-export async function replayElo(){
+// Reads all fights, replays them chronologically to compute total/striking/grappling
+// ELO, and writes pre-fight snapshots (FightResults) and final ratings (Fighter).
+export async function replayElo() {
     const start = Date.now();
 
     const fights = await prisma.fightResults.findMany({
-        orderBy: {
-            fightDate: 'asc'
-        }
+        orderBy: { fightDate: "asc" },
+        include: {
+            perFightStats: {
+                include: { perStrikingStats: true, perGrapplingStats: true },
+            },
+        },
     });
     console.log(`Loaded ${fights.length} fights, replaying...`);
 
-    const fighterEloMap: Map<string, number> = new Map();
-    const getElo = (fighterId: string) => (fighterEloMap.get(fighterId) ?? BASE_ELO);
-    const snapshotElo: { id: string, fighter1PreElo: number, fighter2PreElo: number}[] = [];
-    for (const fight of fights) {
-        const fighter1Elo = getElo(fight.ufcStatsId1);
-        const fighter2Elo = getElo(fight.ufcStatsId2);
-        snapshotElo.push({
-            id: fight.id,
-            fighter1PreElo: fighter1Elo,
-            fighter2PreElo: fighter2Elo
-        });
-        let actualScore1: number;
-        if (fight.fighterStatus1 === "WON") {
-            actualScore1 = 1;
-        } else if (fight.fighterStatus1 === "LOST") {
-            actualScore1 = 0;
-        } else if (fight.fighterStatus1 === "DRAW") {
-            actualScore1 = 0.5; // Draw
-        }
-        else{
-            continue; // Skip if the fight result is not valid
-        }
-        const actualScore2 = 1 - actualScore1;
-        const expectedScore1 = expectedScore(fighter1Elo, fighter2Elo);
-        const expectedScore2 = 1 - expectedScore1;
-        const newElo1 = updateElo(fighter1Elo, actualScore1, expectedScore1);
-        const newElo2 = updateElo(fighter2Elo, actualScore2, expectedScore2);
-        fighterEloMap.set(fight.ufcStatsId1, newElo1);
-        fighterEloMap.set(fight.ufcStatsId2, newElo2);
-    }
-    console.log(`Replay complete: ${fighterEloMap.size} fighters rated`);
+    const { total, striking, grappling, snapshots } = replay(fights);
+    console.log(
+        `Replay complete: total=${total.size}, striking=${striking.size}, grappling=${grappling.size} fighters rated`
+    );
 
-    // Bulk writes: one UPDATE ... FROM unnest(...) per chunk instead of one
-    // UPDATE per row. Collapses thousands of round-trips into a handful.
+    // ---- Persist: bulk UPDATE ... FROM unnest(...) per chunk ----
     const BATCH = 1000;
 
-    // Write pre-fight snapshots onto FightResults.
-    for (let i = 0; i < snapshotElo.length; i += BATCH) {
-        const batch = snapshotElo.slice(i, i + BATCH);
-        const ids = batch.map(f => f.id);
-        const e1s = batch.map(f => f.fighter1PreElo);
-        const e2s = batch.map(f => f.fighter2PreElo);
+    // Pre-fight snapshots onto FightResults (all six columns).
+    for (let i = 0; i < snapshots.length; i += BATCH) {
+        const b = snapshots.slice(i, i + BATCH);
+        const ids = b.map((s) => s.id);
+        const t1s = b.map((s) => s.fighter1PreElo);
+        const t2s = b.map((s) => s.fighter2PreElo);
+        const s1s = b.map((s) => s.fighter1PreStrikingElo);
+        const s2s = b.map((s) => s.fighter2PreStrikingElo);
+        const g1s = b.map((s) => s.fighter1PreGrapplingElo);
+        const g2s = b.map((s) => s.fighter2PreGrapplingElo);
         await prisma.$executeRaw`
             UPDATE "FightResults" AS f
-            SET "fighter1PreElo" = v.e1,
-                "fighter2PreElo" = v.e2
-            FROM unnest(${ids}::text[], ${e1s}::int[], ${e2s}::int[]) AS v(id, e1, e2)
+            SET "fighter1PreElo" = v.t1,
+                "fighter2PreElo" = v.t2,
+                "fighter1PreStrikingElo" = v.s1,
+                "fighter2PreStrikingElo" = v.s2,
+                "fighter1PreGrapplingElo" = v.g1,
+                "fighter2PreGrapplingElo" = v.g2
+            FROM unnest(
+                ${ids}::text[], ${t1s}::int[], ${t2s}::int[],
+                ${s1s}::int[], ${s2s}::int[], ${g1s}::int[], ${g2s}::int[]
+            ) AS v(id, t1, t2, s1, s2, g1, g2)
             WHERE f.id = v.id
         `;
-        console.log(`  snapshots ${Math.min(i + BATCH, snapshotElo.length)}/${snapshotElo.length}`);
+        console.log(`  snapshots ${Math.min(i + BATCH, snapshots.length)}/${snapshots.length}`);
     }
 
-    // Write final ratings onto Fighter.
-    const finalEloUpdates = [...fighterEloMap.entries()];
-    for (let i = 0; i < finalEloUpdates.length; i += BATCH) {
-        const batch = finalEloUpdates.slice(i, i + BATCH);
-        const fids = batch.map(([id]) => id);
-        const elos = batch.map(([, elo]) => elo);
+    // Final ratings onto Fighter. Union of all fighters seen in any phase.
+    const allIds = new Set<string>([...total.keys(), ...striking.keys(), ...grappling.keys()]);
+    const finals = [...allIds].map((id) => ({
+        id,
+        total: total.get(id) ?? null,
+        striking: striking.get(id) ?? null,
+        grappling: grappling.get(id) ?? null,
+    }));
+    for (let i = 0; i < finals.length; i += BATCH) {
+        const b = finals.slice(i, i + BATCH);
+        const ids = b.map((f) => f.id);
+        const totals = b.map((f) => f.total);
+        const strikings = b.map((f) => f.striking);
+        const grapplings = b.map((f) => f.grappling);
         await prisma.$executeRaw`
             UPDATE "Fighter" AS f
-            SET "totalElo" = v.elo
-            FROM unnest(${fids}::text[], ${elos}::int[]) AS v(id, elo)
+            SET "totalElo" = v.total,
+                "strikingElo" = v.striking,
+                "grapplingElo" = v.grappling
+            FROM unnest(
+                ${ids}::text[], ${totals}::int[], ${strikings}::int[], ${grapplings}::int[]
+            ) AS v(id, total, striking, grappling)
             WHERE f."ufcStatsId" = v.id
         `;
-        console.log(`  fighters ${Math.min(i + BATCH, finalEloUpdates.length)}/${finalEloUpdates.length}`);
+        console.log(`  fighters ${Math.min(i + BATCH, finals.length)}/${finals.length}`);
     }
 
     console.log(`Done in ${((Date.now() - start) / 1000).toFixed(1)}s`);
-    console.log("Top 10 by totalElo:");
-    console.table(
-        [...fighterEloMap.entries()]
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 10)
-            .map(([ufcStatsId, elo]) => ({ ufcStatsId, elo }))
-    );
 }
