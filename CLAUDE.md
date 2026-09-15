@@ -62,3 +62,32 @@ Requires `.env.local` with:
 - `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET`
 - `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`
 - `AUTH_RESEND_KEY` (email via Resend)
+
+
+## Security & Secrets
+
+**CRITICAL:** Never read, log, or expose sensitive files and environment variables.
+
+### Forbidden Actions
+- Do NOT read `.env`, `.env.local`, or `.env.*.local` files
+- Do NOT run `env` or `printenv` commands to list environment variables
+- Do NOT log, echo, or include environment variable values in code or responses
+- Do NOT commit `.env` files or hardcoded secrets to git
+- Do NOT read AWS credentials (`~/.aws/`), SSH keys (`~/.ssh/`), or service account JSON files
+- Do NOT expose `DATABASE_URL`, `AUTH_SECRET`, or OAuth secrets in any output
+
+### If Auth/Database Setup is Needed
+If troubleshooting auth or database issues:
+1. Ask the developer for the specific configuration value needed
+2. Do NOT attempt to read `.env.local` or related files
+3. Use `process.env.VARIABLE_NAME` only in code (don't log its value)
+4. Reference env var names in documentation, never their actual values
+
+### Database Safety
+- Do NOT create migrations that expose schema in logs
+- Use `npx prisma migrate` with `--skip-generate` if appropriate
+- Do NOT modify `DATABASE_URL` directly — ask the developer
+
+### API Keys & OAuth
+- GitHub, Google, and Resend API keys must never appear in code, logs, or responses
+- If setup fails, ask for the error message (not the credentials)

@@ -24,7 +24,6 @@ const runners: Record<string, () => Promise<void>> = {
     await pipeline.syncNewPerFightStats();
     console.log("PerFightStats table are now up to date")
   }
-
 };
 
 const run = runners[fn];
