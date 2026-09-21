@@ -17,7 +17,11 @@
       "Bash(./.venv/bin/python -c \"import pandas, dotenv, sqlalchemy, sklearn, psycopg2; print\\('venv OK — all packages importable from venv'\\)\")",
       "Bash(git branch *)",
       "Bash(git checkout *)",
-      "Bash(./.venv/bin/python -c \"import pyarrow; print\\('pyarrow', pyarrow.__version__\\)\")"
+      "Bash(./.venv/bin/python -c \"import pyarrow; print\\('pyarrow', pyarrow.__version__\\)\")",
+      "Bash(grep -iE \"^tsx$|ts-node\")",
+      "Bash(git check-ignore *)",
+      "Bash(echo \"--- exit: $? ---\")",
+      "Bash(npm --version)"
     ]
   }
 }

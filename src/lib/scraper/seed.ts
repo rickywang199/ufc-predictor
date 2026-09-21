@@ -1,4 +1,5 @@
 import * as pipeline from "./pipeline"
+import { replayElo } from "../elo/compute_elo";
 import { closeBrowser } from "./utils";
 
 const fn = process.argv[2];
@@ -23,6 +24,23 @@ const runners: Record<string, () => Promise<void>> = {
   syncNewPerFightStats: async () => {
     await pipeline.syncNewPerFightStats();
     console.log("PerFightStats table are now up to date")
+  },
+  // Full rebuild from scratch. Order is forced by the foreign keys: fighters
+  // before fights, both before stats, and elo last since the replay reads
+  // fights and per-fight stats to write the pre-fight ratings.
+  seedAll: async () => {
+    await runners.insertAllFighters();
+    await runners.insertAllFights();
+    await runners.insertAllPerFightStats();
+    await replayElo();
+    console.log("Full seed complete: fighters -> fights -> stats -> elo");
+  },
+  // Incremental version of seedAll, for after a new event.
+  syncAll: async () => {
+    await runners.syncNewFightsAndFighters();
+    await runners.syncNewPerFightStats();
+    await replayElo();
+    console.log("Sync complete: new fights, stats, and elo replayed");
   }
 };
 
