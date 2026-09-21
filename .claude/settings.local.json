@@ -16,7 +16,8 @@
       "Bash(python3 -c \"import pandas, dotenv, sqlalchemy; print\\('installed in SYSTEM python:', pandas.__file__\\)\")",
       "Bash(./.venv/bin/python -c \"import pandas, dotenv, sqlalchemy, sklearn, psycopg2; print\\('venv OK — all packages importable from venv'\\)\")",
       "Bash(git branch *)",
-      "Bash(git checkout *)"
+      "Bash(git checkout *)",
+      "Bash(./.venv/bin/python -c \"import pyarrow; print\\('pyarrow', pyarrow.__version__\\)\")"
     ]
   }
 }
