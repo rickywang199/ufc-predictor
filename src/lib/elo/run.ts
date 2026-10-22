@@ -1,5 +1,6 @@
 import {replayElo} from "./compute_elo";
 import {calibrate} from "./calibrate";
+import {predict} from "./predict";
 
 const fn = process.argv[2];
 
@@ -9,6 +10,7 @@ const runners: Record<string, () => Promise<void>> = {
     console.log("Elo ratings have been recalculated and updated in the database successfully.");
   },
   calibrate,
+  predict,
 };
 
 const run = runners[fn];
