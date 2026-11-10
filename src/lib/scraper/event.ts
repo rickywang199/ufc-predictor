@@ -145,6 +145,12 @@ export async function parseFightStats(url: string): Promise<FightDetail []> {
         const fightInfo = fightInfoArr.join(' ')
         const methodMatch = fightInfo.match(/Method:\s*(.+?)\s*Round:/) 
         const roundLastedMatch = fightInfo.match(/Round:\s*(\d+)/)
+        // Time format examples: "3 Rnd (5-5-5)", "5 Rnd (5-5-5-5-5)", "1 Rnd (20)",
+        // "1 Rnd + OT (15-3)", "1 Rnd + 2OT (15-3-3)", "No Time Limit".
+        // The parenthesised list is each round's length in minutes, so its item count
+        // is the scheduled round count. Preferred over the "N Rnd" prefix, which omits
+        // the overtime rounds that pre-2000 cards use.
+        const roundLengthsMatch = fightInfo.match(/Time format:[^(]*\(([\d\s-]+)\)/)
         const roundsScheduledMatch = fightInfo.match(/Time format:\s*(\d+)\s*Rnd/)
         const detailsMatch = fightInfo.match(/Details:\s*(.+)$/)
 
@@ -161,7 +167,9 @@ export async function parseFightStats(url: string): Promise<FightDetail []> {
         const fightWeightClass = $('i.b-fight-details__fight-title').text().trim()
         const methodOfVictory = methodMatch ? methodMatch[1].trim() : null
         const roundsLasted = roundLastedMatch ? parseInt(roundLastedMatch[1], 10) : null
-        const roundsScheduled = roundsScheduledMatch ? parseInt(roundsScheduledMatch[1], 10) : null
+        const roundsScheduled = roundLengthsMatch
+            ? roundLengthsMatch[1].split('-').length
+            : roundsScheduledMatch ? parseInt(roundsScheduledMatch[1], 10) : null
         const fightDescription = detailsMatch ? detailsMatch[1].trim() : null
 
         fightDetails.push({
