@@ -49,9 +49,14 @@ next-env.d.ts
 
 
 # python
-model/.venv/      
-__pycache__/          # compiled bytecode dirs — Python creates these everywhere
-*.pyc                 # individual compiled files
-.ipynb_checkpoints/   # only if you use Jupyter notebooks
+model/.venv/
+# compiled bytecode dirs — Python creates these everywhere
+__pycache__/
+# individual compiled files
+*.pyc
+# only if you use Jupyter notebooks
+.ipynb_checkpoints/
 model/*.pkl
-model/cache/  
+model/cache/
+# dataframe dumps written by features.py for eyeballing the data
+model/*.xlsx
