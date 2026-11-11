@@ -13,7 +13,6 @@ export function generateAlphabeticalUrlFighter(): string []{
         const letter = String.fromCharCode(i)
         listOfAlphabeticalUrls.push(`http://ufcstats.com/statistics/fighters?char=${letter}&page=all`)
     }
-    console.log(listOfAlphabeticalUrls)
     return listOfAlphabeticalUrls
 }
 
@@ -29,7 +28,9 @@ export async function parseFighterDetails(listOfAlphabeticalUrls: string[]): Pro
     const fighterUrls: string[] = []
 
 
-    for(const url of listOfAlphabeticalUrls){
+    for(const [i, url] of listOfAlphabeticalUrls.entries()){
+        // Each page=all listing is slow to load and nothing else logs during this phase.
+        console.log(`Fetching fighter index ${i + 1}/${listOfAlphabeticalUrls.length}: ${url}`)
         const $ = await fetchPage(url)
 
         $('a.b-link.b-link_style_black').each((_, el) => {

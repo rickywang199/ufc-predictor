@@ -1,6 +1,7 @@
 import * as pipeline from "./pipeline"
 import { replayElo } from "../elo/compute_elo";
 import { closeBrowser } from "./utils";
+import { verifyDatabase } from "./verify";
 
 const fn = process.argv[2];
 
@@ -25,6 +26,25 @@ const runners: Record<string, () => Promise<void>> = {
     await pipeline.syncNewPerFightStats();
     console.log("PerFightStats table are now up to date")
   },
+  // Read-only integrity check. Exits non-zero if any issue is found.
+  verify: async () => {
+    const issues = await verifyDatabase();
+    if (issues > 0) {
+      console.error(`Integrity check found ${issues} issue(s).`);
+      process.exitCode = 1;
+    } else {
+      console.log("Integrity check passed.");
+    }
+  },
+  // Targeted repair for one event: npm run seed -- repairEvent <ufcstats event URL>
+  // Replays Elo afterwards since inserted fights change everyone's ratings downstream.
+  repairEvent: async () => {
+    const url = process.argv[3];
+    if (!url) throw new Error("Usage: npm run seed -- repairEvent <ufcstats event URL>");
+    await pipeline.repairEvent(url);
+    await replayElo();
+    await runners.verify();
+  },
   // Full rebuild from scratch. Order is forced by the foreign keys: fighters
   // before fights, both before stats. ELO runs last because the replay reads
   // fights AND per-fight stats — running it earlier would compute the
@@ -35,6 +55,7 @@ const runners: Record<string, () => Promise<void>> = {
     await runners.insertAllPerFightStats();
     await replayElo();
     console.log("Full seed complete: fighters -> fights -> stats -> elo");
+    await runners.verify();
   },
   // Incremental version of seedAll, for after a new event. Use this rather than
   // the individual sync runners, which leave ELO stale.
@@ -43,6 +64,7 @@ const runners: Record<string, () => Promise<void>> = {
     await runners.syncNewPerFightStats();
     await replayElo();
     console.log("Sync complete: new fights, stats, and elo replayed");
+    await runners.verify();
   }
 };
 

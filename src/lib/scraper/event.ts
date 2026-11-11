@@ -29,6 +29,14 @@ export interface FightDetail {
 
 
 
+// Pulls the event id out of a ufcstats event URL so URLs can be compared regardless of
+// scheme (http/https), trailing slash, query string or surrounding whitespace.
+// Returns null if the string isn't an event-details URL.
+export function eventIdFromUrl(url: string): string | null {
+    const match = url.trim().match(/\/event-details\/([^/?#\s]+)/)
+    return match ? match[1] : null
+}
+
 // Scrapes the ufcstats completed events listing page and returns event metadata
 // (name, URL, date, location) only. Fight cards are scraped separately via
 // parseFightStats(eventUrl) so callers can fetch fights only for events they need.

@@ -1,11 +1,11 @@
-import { parseEventDetails, parseFightStats, EventMeta, FightDetail } from "./event";
+import { parseEventDetails, parseFightStats, eventIdFromUrl, EventMeta, FightDetail } from "./event";
 import { parsePerFightStats, FightStats } from "./stat";
 import { PrismaClient } from "@prisma/client";
 import { FighterClass, generateAlphabeticalUrlFighter, parseFighterDetails, processSingleFighterTott } from "./fighter";
 
 
 const prisma = new PrismaClient();
-//---------------------------------------------------------------------------
+//--------------------------------------------------------------------------- 
 //inserting all fighters into the database
 //---------------------------------------------------------------------------
 export async function insertFightersIntoDB(fighters: FighterClass[]) {
@@ -68,20 +68,25 @@ export async function insertAllFighters(){
     const listOfAlphabeticalUrls = generateAlphabeticalUrlFighter()
     const fighterDetails = await parseFighterDetails(listOfAlphabeticalUrls)
     const allFighters: FighterClass[] = []
+    let skippedFighters = 0
     const batchSize = 5
     for (let i = 0; i < fighterDetails.length; i += batchSize) {
         const batch = fighterDetails.slice(i, i + batchSize)
         const results = await Promise.allSettled(batch.map(f => processSingleFighterTott(f[3])))
-        const fighters = results.filter((r): 
+        const fighters = results.filter((r):
         r is PromiseFulfilledResult<FighterClass> => r.status === 'fulfilled').map(r => r.value)
         for (const r of results) {
-            if (r.status === 'rejected') console.warn(`Skipping fighter: ${r.reason}`)
+            if (r.status === 'rejected') {
+                console.warn(`Skipping fighter: ${r.reason}`)
+                skippedFighters++
+            }
         }
         await insertFightersIntoDB(fighters)
         console.log(`Inserted batch of ${fighters.length} fighters into the database.`)
         allFighters.push(...fighters)
         await new Promise(resolve => setTimeout(resolve, 1000))
     }
+    console.log(`insertAllFighters summary: ${allFighters.length} upserted, ${skippedFighters} skipped (scrape failed)`)
     return allFighters
 }
 //---------------------------------------------------------------------------------------------------------
@@ -113,8 +118,10 @@ export async function combineAllFighterStats(eventUrls?: string[]): Promise<Map<
 //--------------------------------------------------------------------------------------------------
 // Inserts one event's fights into FightResults, linking fighter1Id/fighter2Id to the Fighter table.
 // Takes a single event's metadata plus its fights; the caller (insertAllFights) loops over events.
+// Returns the number of fights skipped (e.g. FK failure from a missing Fighter row).
 //--------------------------------------------------------------------------------------------------
-export async function insertFightsIntoDB(event: EventMeta, fights: FightDetail[]) {
+export async function insertFightsIntoDB(event: EventMeta, fights: FightDetail[]): Promise<number> {
+    let skipped = 0;
     for (const fight of fights) {
         const ufcFightId = fight.fightId;
         const fighter1Id = fight.fighter1Id;
@@ -173,9 +180,11 @@ export async function insertFightsIntoDB(event: EventMeta, fights: FightDetail[]
             });
         } catch (err) {
             console.warn(`Skipping fight ${fightBout} (${ufcFightId}): ${err instanceof Error ? err.message : err}`);
+            skipped++;
             continue;
         }
     }
+    return skipped;
 }
 //----------------------------------------------------------------------------------------------------
 // Top-level driver for insertFightsIntoDB: scrape the event listing, then for each event scrape its
@@ -184,6 +193,8 @@ export async function insertFightsIntoDB(event: EventMeta, fights: FightDetail[]
 export async function insertAllFights() {
     const events = await parseEventDetails();
     const batchSize = 3;
+    let skippedEvents = 0;
+    let skippedFights = 0;
     for (let i = 0; i < events.length; i += batchSize) {
         const batch = events.slice(i, i + batchSize);
         const results = await Promise.allSettled(batch.map(event => parseFightStats(event.eventUrl)));
@@ -193,23 +204,29 @@ export async function insertAllFights() {
         for (let j = 0; j < results.length; j++) {
             const r = results[j];
             if (r.status === 'fulfilled') {
-                await insertFightsIntoDB(batch[j], r.value);
+                skippedFights += await insertFightsIntoDB(batch[j], r.value);
                 insertedCount++;
             } else {
                 console.warn(`Skipping event ${batch[j].eventName} (${batch[j].eventUrl}): ${r.reason}`);
+                skippedEvents++;
             }
         }
         console.log(`Inserted batch of ${insertedCount} events into the database.`);
         await new Promise(resolve => setTimeout(resolve, 1000));
     }
+    console.log(`insertAllFights summary: ${skippedEvents} events skipped (scrape failed), ${skippedFights} fights skipped (DB insert failed)`);
 }
 
 //----------------------------------------------------------------------------------------------------
 //insert all the per-fight stats for every fight in a specific event into the database
 //----------------------------------------------------------------------------------------------------
-export async function insertPerFightStatsIntoDB(fighter1Stats: FightStats, fighter2Stats: FightStats) {
+// Both fighters' rows are written in one transaction so a failure on either (e.g. a
+// missing Fighter row) can't leave the fight half-inserted with only one stats row.
+// Returns false if the pair was skipped.
+export async function insertPerFightStatsIntoDB(fighter1Stats: FightStats, fighter2Stats: FightStats): Promise<boolean> {
     try {
-        await prisma.perFightStats.upsert({
+        await prisma.$transaction([
+        prisma.perFightStats.upsert({
             where: { ufcStatsId_ufcFightId:{
                         ufcStatsId : fighter1Stats.fighterId,
                         ufcFightId : fighter1Stats.fightId
@@ -224,8 +241,8 @@ export async function insertPerFightStatsIntoDB(fighter1Stats: FightStats, fight
                 perStrikingStats: {create: fighter1Stats.strikingStats},
                 perGrapplingStats: {create: fighter1Stats.grapplingStats}
             }
-        });
-        await prisma.perFightStats.upsert({
+        }),
+        prisma.perFightStats.upsert({
             where: { ufcStatsId_ufcFightId:{
                         ufcStatsId : fighter2Stats.fighterId,
                         ufcFightId : fighter2Stats.fightId
@@ -240,9 +257,12 @@ export async function insertPerFightStatsIntoDB(fighter1Stats: FightStats, fight
                 perStrikingStats: {create: fighter2Stats.strikingStats},
                 perGrapplingStats: {create: fighter2Stats.grapplingStats}
             }
-        });
+        }),
+        ]);
+        return true;
     } catch (err) {
         console.warn(`Skipping fight stats for fight ${fighter1Stats.fightId}: ${err instanceof Error ? err.message : err}`);
+        return false;
     }
 }
 
@@ -250,6 +270,8 @@ export async function insertPerFightStatsIntoDB(fighter1Stats: FightStats, fight
 export async function insertAllPerFightStats (){
     const events = await parseEventDetails();
     const batchSize = 1;
+    let skippedEvents = 0;
+    let skippedPairs = 0;
     for (let i = 0; i < events.length; i += batchSize) {
         const batch = events.slice(i, i + batchSize);
         const results = await Promise.allSettled(batch.map(event => parsePerFightStats(event.eventUrl)));
@@ -261,68 +283,140 @@ export async function insertAllPerFightStats (){
             if (r.status === 'fulfilled') {
                 // r.value is every fight pair in the event; insert each pair's two fighters.
                 for (const [fighter1Stats, fighter2Stats] of r.value) {
-                    await insertPerFightStatsIntoDB(fighter1Stats, fighter2Stats);
+                    if (!await insertPerFightStatsIntoDB(fighter1Stats, fighter2Stats)) skippedPairs++;
                 }
                 insertedCount++;
             } else {
                 console.warn(`Skipping event ${batch[j].eventName} (${batch[j].eventUrl}): ${r.reason}`);
+                skippedEvents++;
             }
         }
         console.log(`Inserted batch of ${insertedCount} events into the database.`);
         await new Promise(resolve => setTimeout(resolve, 1000));
     }
+    console.log(`insertAllPerFightStats summary: ${skippedEvents} events skipped (scrape failed), ${skippedPairs} fights' stats skipped (DB insert failed)`);
+}
+
+//----------------------------------------------------------------------------------
+// Scrapes each fighter's profile and upserts it. One failure doesn't stop the rest.
+// Returns the ufcStatsIds whose scrape or insert failed.
+//----------------------------------------------------------------------------------
+async function scrapeAndUpsertFighters(ufcStatsIds: string[]): Promise<string[]> {
+    const failed: string[] = [];
+    for (const ufcStatsId of new Set(ufcStatsIds)) {
+        const url = `http://ufcstats.com/fighter-details/${ufcStatsId}`;
+        try {
+            const fighter = await processSingleFighterTott(url);
+            await insertFightersIntoDB([fighter]);
+        } catch (error) {
+            console.warn(`Failed to process fighter ${ufcStatsId}:`, error);
+            failed.push(ufcStatsId);
+        }
+    }
+    return failed;
 }
 
 //----------------------------------------------------
 // syncs the fightResult database table up to date
 //----------------------------------------------------
+// Walks events newest-first and stops at the first FULLY seeded event. An event that is
+// only partially seeded (a fight skipped last run because its fighter's scrape failed) is
+// re-processed instead of stopping the sync, so transient failures heal on the next run.
+// Gaps below the first fully-seeded event aren't reached — use insertAllFights for those.
 export async function syncNewFightsAndFighters(){
     const events = await parseEventDetails();
+    const failedFighters: string[] = [];
+    let skippedFights = 0;
     for (const event of events){
         const fights = await parseFightStats(event.eventUrl)
         if (fights.length === 0) continue;
-        // is this event already seeded? check its first fight
-        const exists = await prisma.fightResults.findUnique({
-            where: { ufcFightId: fights[0].fightId },
+        const seeded = await prisma.fightResults.findMany({
+            where: { ufcFightId: { in: fights.map(f => f.fightId) } },
+            select: { ufcFightId: true },
         });
-        if (exists) {
-            console.log(`Reached already-seeded event "${event.eventName}" — stopping.`);
+        if (seeded.length === fights.length) {
+            console.log(`Reached fully-seeded event "${event.eventName}" — stopping.`);
             break;   // everything below is older and already in the DB
         }
-        for (const fight of fights){
-            for(const ufcStatsId of [fight.fighter1Id,fight.fighter2Id]){    
-                const url = `http://ufcstats.com/fighter-details/${ufcStatsId}`;
-                try{
-                    const fighter = await processSingleFighterTott(url)
-                    await insertFightersIntoDB([fighter])  
-                    }
-                catch (error){
-                    console.log('Failed to process fighter Tott', error)
-                    }
-                }
-            }
-        await insertFightsIntoDB(event, fights);
+        const seededIds = new Set(seeded.map(s => s.ufcFightId));
+        const missing = fights.filter(f => !seededIds.has(f.fightId));
+        console.log(`Event "${event.eventName}": ${missing.length}/${fights.length} fights missing`);
+        // Only scrape fighters for fights that still need inserting.
+        failedFighters.push(...await scrapeAndUpsertFighters(missing.flatMap(f => [f.fighter1Id, f.fighter2Id])));
+        skippedFights += await insertFightsIntoDB(event, fights);
     }
+    console.log(`syncNewFightsAndFighters summary: ${failedFighters.length} fighter scrapes failed, ${skippedFights} fights skipped`);
+    if (failedFighters.length > 0) console.log(`  failed fighter ids: ${failedFighters.join(', ')}`);
 }
 
 //---------------------------------------------------------
 //syncs the perFightStats database table up to date
 //---------------------------------------------------------
+// Same stop rule as syncNewFightsAndFighters: stop at the first event whose fights all
+// have both stats rows; partially-seeded events are re-processed (upserts are idempotent).
 export async function syncNewPerFightStats() {
     const events = await parseEventDetails();
+    let skippedPairs = 0;
     for (const event of events) {
         const pairs = await parsePerFightStats(event.eventUrl);
         if (pairs.length === 0) continue;
-        const [f1] = pairs[0];
-        const exists = await prisma.perFightStats.findUnique({
-            where: { ufcStatsId_ufcFightId: { ufcStatsId: f1.fighterId, ufcFightId: f1.fightId } },
+        const statsRows = await prisma.perFightStats.count({
+            where: { ufcFightId: { in: pairs.map(([f1]) => f1.fightId) } },
         });
-        if (exists) {
-            console.log(`Reached already-seeded stats for "${event.eventName}" — stopping.`);
+        if (statsRows === pairs.length * 2) {
+            console.log(`Reached fully-seeded stats for "${event.eventName}" — stopping.`);
             break;
         }
+        console.log(`Event "${event.eventName}": ${statsRows}/${pairs.length * 2} stats rows present`);
         for (const [fighter1Stats, fighter2Stats] of pairs) {
-            await insertPerFightStatsIntoDB(fighter1Stats, fighter2Stats);
+            if (!await insertPerFightStatsIntoDB(fighter1Stats, fighter2Stats)) skippedPairs++;
         }
     }
+    console.log(`syncNewPerFightStats summary: ${skippedPairs} fights' stats skipped`);
+}
+
+//--------------------------------------------------------------------------------------------------
+// Re-runs fighters -> fights -> stats for ONE event. Use it on a gap that syncAll can't reach
+// (it stops at the first fully-seeded event) when a full seedAll would be overkill.
+// All writes are upserts, so running it on a healthy event is harmless.
+//--------------------------------------------------------------------------------------------------
+export async function repairEvent(eventUrl: string) {
+    const eventId = eventIdFromUrl(eventUrl);
+    if (!eventId) throw new Error(`Not a ufcstats event URL: ${eventUrl}`);
+
+    // EventMeta (name/date/location) only exists on the listing page, so look the event up there.
+    const event = (await parseEventDetails()).find(e => eventIdFromUrl(e.eventUrl) === eventId);
+    if (!event) throw new Error(`Event ${eventId} not found on the ufcstats completed-events listing`);
+    console.log(`Repairing "${event.eventName}" (${event.date.toISOString().slice(0, 10)})`);
+
+    // 1. Fighters: only the ones the FK needs that aren't in the table yet.
+    const fights = await parseFightStats(event.eventUrl);
+    const fighterIds = [...new Set(fights.flatMap(f => [f.fighter1Id, f.fighter2Id]))];
+    const existing = await prisma.fighter.findMany({
+        where: { ufcStatsId: { in: fighterIds } },
+        select: { ufcStatsId: true },
+    });
+    const existingIds = new Set(existing.map(f => f.ufcStatsId));
+    const missingFighters = fighterIds.filter(id => !existingIds.has(id));
+    console.log(`  fighters: ${missingFighters.length}/${fighterIds.length} missing`);
+    const failedFighters = await scrapeAndUpsertFighters(missingFighters);
+
+    // 2. Fights
+    const skippedFights = await insertFightsIntoDB(event, fights);
+
+    // 3. Per-fight stats
+    const pairs = await parsePerFightStats(event.eventUrl);
+    let skippedPairs = 0;
+    for (const [fighter1Stats, fighter2Stats] of pairs) {
+        if (!await insertPerFightStatsIntoDB(fighter1Stats, fighter2Stats)) skippedPairs++;
+    }
+
+    // Report from the DB, not from what we attempted.
+    const fightIds = fights.map(f => f.fightId);
+    const fightsInDb = await prisma.fightResults.count({ where: { ufcFightId: { in: fightIds } } });
+    const statsInDb = await prisma.perFightStats.count({ where: { ufcFightId: { in: fightIds } } });
+    console.log(`repairEvent summary for "${event.eventName}":`);
+    console.log(`  fights in DB: ${fightsInDb}/${fights.length} (${skippedFights} skipped)`);
+    console.log(`  stats rows in DB: ${statsInDb}/${fights.length * 2} (${skippedPairs} fights' stats skipped)`);
+    if (failedFighters.length > 0) console.log(`  failed fighter ids: ${failedFighters.join(', ')}`);
 }
