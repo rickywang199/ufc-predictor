@@ -25,22 +25,30 @@ const runners: Record<string, () => Promise<void>> = {
     await pipeline.syncNewPerFightStats();
     console.log("PerFightStats table are now up to date")
   },
+  rebuildAllAverages: async () => {
+    await pipeline.rebuildAllAverages();
+    console.log("Avg fighter/striking/grappling stats rebuilt")
+  },
   // Full rebuild from scratch. Order is forced by the foreign keys: fighters
-  // before fights, both before stats, and elo last since the replay reads
-  // fights and per-fight stats to write the pre-fight ratings.
+  // before fights, both before stats. Averages and elo both read per-fight
+  // stats, so they run after it; elo last since the replay reads fights and
+  // per-fight stats to write the pre-fight ratings.
   seedAll: async () => {
     await runners.insertAllFighters();
     await runners.insertAllFights();
     await runners.insertAllPerFightStats();
+    await runners.rebuildAllAverages();
     await replayElo();
-    console.log("Full seed complete: fighters -> fights -> stats -> elo");
+    console.log("Full seed complete: fighters -> fights -> stats -> averages -> elo");
   },
-  // Incremental version of seedAll, for after a new event.
+  // Incremental version of seedAll, for after a new event. Averages are a
+  // full rebuild (cheap: one read, three bulk inserts), same as the elo replay.
   syncAll: async () => {
     await runners.syncNewFightsAndFighters();
     await runners.syncNewPerFightStats();
+    await runners.rebuildAllAverages();
     await replayElo();
-    console.log("Sync complete: new fights, stats, and elo replayed");
+    console.log("Sync complete: new fights, stats, averages, and elo replayed");
   }
 };
 
