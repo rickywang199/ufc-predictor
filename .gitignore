@@ -58,6 +58,7 @@ __pycache__/
 .ipynb_checkpoints/
 model/*.pkl
 model/cache/  
+
 # excel exports
 *.xlsx
 *.xls
@@ -67,3 +68,5 @@ model/cache/
 
 # scraper run logs
 seedall.log
+# cached data
+*.parquet

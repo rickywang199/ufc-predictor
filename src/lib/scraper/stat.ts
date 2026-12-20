@@ -1,4 +1,4 @@
-import { fetchPage } from "./utils";
+import { fetchPage, absoluteUrl } from "./utils";
 
 interface PerStrikingStats {                                                                                                                                  
       kd: number                                                                                                                                                  
@@ -78,10 +78,11 @@ export async function parsePerFightStats(fightUrls: string): Promise<[FightStats
     const $ = await fetchPage(fightUrls)
 
     // Scrapes the fight stats page for each fight in the event and returns an array of FightStats for each fighter in each fight
-    $('tr.b-fight-details__table-row.b-fight-details__table-row__hover.js-fight-details-click').each((_,el) => {
-        const dataLink = $(el).attr('data-link')
-        if (dataLink){
-            statUrl.push(dataLink)
+    // Matches both the new (row-clickable/data-href) and old (js-fight-details-click/data-link) fight rows.
+    $('tr.row-clickable, tr.js-fight-details-click').each((_,el) => {
+        const link = $(el).attr('data-href') ?? $(el).attr('data-link')
+        if (link){
+            statUrl.push(absoluteUrl(link))
         }
     })
 

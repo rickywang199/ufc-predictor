@@ -1,7 +1,9 @@
 import { parseEventDetails, parseFightStats, EventMeta, FightDetail } from "./event";
 import { parsePerFightStats, FightStats } from "./stat";
 import { PrismaClient } from "@prisma/client";
+import { randomUUID } from "node:crypto";
 import { FighterClass, generateAlphabeticalUrlFighter, parseFighterDetails, processSingleFighterTott } from "./fighter";
+import { buildAverageRows } from "./averages";
 
 
 const prisma = new PrismaClient();
@@ -325,4 +327,32 @@ export async function syncNewPerFightStats() {
             await insertPerFightStatsIntoDB(fighter1Stats, fighter2Stats);
         }
     }
+}
+
+//----------------------------------------------------------------------------------------------------
+// Rebuilds AvgFighterStats / AvgStrikingStats / AvgGrapplingStats from every PerFightStats row.
+// Averages are derived data, so like replayElo this is always a full rebuild: wipe the three
+// tables and recreate them in one transaction. Run it after the per-fight stats are up to date.
+//----------------------------------------------------------------------------------------------------
+export async function rebuildAllAverages() {
+    const rows = await prisma.perFightStats.findMany({
+        include: {
+            fighter: { select: { id: true } },
+            perStrikingStats: true,
+            perGrapplingStats: true,
+        },
+    });
+
+    const { striking, grappling, fighterStats } = buildAverageRows(rows, randomUUID);
+
+    // AvgFighterStats references the other two, so delete it first and create it last.
+    await prisma.$transaction([
+        prisma.avgFighterStats.deleteMany(),
+        prisma.avgStrikingStats.deleteMany(),
+        prisma.avgGrapplingStats.deleteMany(),
+        prisma.avgStrikingStats.createMany({ data: striking }),
+        prisma.avgGrapplingStats.createMany({ data: grappling }),
+        prisma.avgFighterStats.createMany({ data: fighterStats }),
+    ]);
+    console.log(`Rebuilt averages for ${fighterStats.length} fighters from ${rows.length} per-fight rows.`);
 }

@@ -244,7 +244,7 @@ model AvgStrikingStats {
   //avgerage offensive strikes
   avgKd               Float
   avgSigStr           Float
-  avgSigStrPct        Float
+  avgSigStrPct        Float?
   avgTotalStr         Float
   // By target
   avgHeadStr          Float
@@ -256,7 +256,7 @@ model AvgStrikingStats {
   avgGroundStr        Float
 
   //average defensive strikes
-  avgSigStrAbsorbedPct  Float //calculates the average amount of shots the fighter took in percentage
+  avgSigStrAbsorbedPct  Float? //calculates the average amount of shots the fighter took in percentage
   avgSigStrAbs          Float 
   avgHeadAbs            Float
   avgBodyAbs            Float
@@ -272,7 +272,7 @@ model AvgGrapplingStats {
 
   //offensive grappling
   avgTd               Float?
-  avgTdPct            Float
+  avgTdPct            Float?
   avgSubAtt           Float
   avgReversals        Float
   avgControlTimeSec   Float

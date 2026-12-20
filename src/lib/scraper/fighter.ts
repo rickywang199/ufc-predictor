@@ -1,4 +1,4 @@
-import { fetchPage } from "./utils";
+import { fetchPage, absoluteUrl } from "./utils";
 
 
 
@@ -36,7 +36,7 @@ export async function parseFighterDetails(listOfAlphabeticalUrls: string[]): Pro
         fighterNames.push($(el).text().trim())
         const href = $(el).attr('href')
         if(href){
-            fighterUrls.push(href)
+            fighterUrls.push(absoluteUrl(href))
             }
         else{
             fighterUrls.push('')

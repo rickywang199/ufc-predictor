@@ -2,6 +2,14 @@ import { CheerioAPI } from 'cheerio';
 import * as cheerio from 'cheerio';
 import { chromium, Browser } from 'playwright';
 
+export const UFCSTATS_BASE = "https://www.ufcstats.com";
+
+// ufcstats now emits relative links ("/event-details/..."); resolve them so page.goto gets a full URL.
+// Already-absolute URLs pass through unchanged.
+export function absoluteUrl(href: string): string {
+    return new URL(href, UFCSTATS_BASE).href;
+}
+
 // Reuse a single browser across all fetches instead of relaunching Chromium per page.
 let browser: Browser | null = null;
 
@@ -30,6 +38,9 @@ export async function fetchPage(url: string, waitForSelector?: string): Promise<
         await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
         if (waitForSelector) {
             await page.waitForSelector(waitForSelector, { timeout: 60000 });
+            // The page streams in after a JS reload: the first match can appear long before the
+            // rest of the list, so wait for the full document before reading it.
+            await page.waitForLoadState('load', { timeout: 60000 });
         } else {
             // Ads/trackers can keep connections open, so don't let a missed idle abort the fetch.
             await page.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {});
