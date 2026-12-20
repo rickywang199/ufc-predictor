@@ -61,3 +61,9 @@ model/cache/
 # excel exports
 *.xlsx
 *.xls
+
+# local claude code settings
+.claude/settings.local.json
+
+# scraper run logs
+seedall.log

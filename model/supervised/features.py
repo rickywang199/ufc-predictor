@@ -1,5 +1,5 @@
 import pandas as pd
-from model.supervised.cache.data import load_raw
+from model.data import load_raw
 
 
 data = load_raw()
