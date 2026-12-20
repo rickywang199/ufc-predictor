@@ -77,9 +77,39 @@ describe("averageFighterStats", () => {
         expect(avg.grappling.avgControlTimeSec).toBe(60);
     });
 
-    it("keeps fractional means instead of rounding", () => {
+    it("rounds counts to 3 decimal places", () => {
         const avg = averageFighterStats([line({ sigStr: 1 }), line({ sigStr: 2 }), line({ sigStr: 2 })])!;
-        expect(avg.striking.avgSigStr).toBeCloseTo(5 / 3);
+        expect(avg.striking.avgSigStr).toBe(1.667); // 5/3
+        const down = averageFighterStats([line({ kd: 1 }), line(), line()])!;
+        expect(down.striking.avgKd).toBe(0.333); // 1/3
+    });
+
+    it("rounds percentages to 3 decimal places", () => {
+        const avg = averageFighterStats([
+            line({ sigStrPct: 0.55 }, { tdPct: 1 }),
+            line({ sigStrPct: 0.46 }, { tdPct: 0 }),
+            line({ sigStrPct: 0.6 }, { tdPct: 0 }),
+        ])!;
+        expect(avg.striking.avgSigStrPct).toBe(0.537); // 1.61/3 = 0.53666...
+        expect(avg.grappling.avgTdPct).toBe(0.333);
+    });
+
+    it("leaves whole and short decimal averages unchanged", () => {
+        const avg = averageFighterStats([line({ sigStr: 40 }, { tdPct: 0.25 }), line({ sigStr: 21 }, { tdPct: 0.5 })])!;
+        expect(avg.striking.avgSigStr).toBe(30.5);
+        expect(avg.grappling.avgTdPct).toBe(0.375);
+    });
+
+    it("never stores more than 3 decimal places in any column", () => {
+        const avg = averageFighterStats([
+            line({ ...DISTINCT_STRIKING, sigStr: 7, sigStrPct: 0.71 }, { ...DISTINCT_GRAPPLING, controlTimeSec: 100 }),
+            line({ sigStr: 3, sigStrPct: 0.33 }, { controlTimeSec: 41 }),
+            line({ sigStr: 1, sigStrPct: 0.19 }, { controlTimeSec: 13 }),
+        ])!;
+        for (const v of [...Object.values(avg.striking), ...Object.values(avg.grappling)]) {
+            if (v === null) continue;
+            expect(Math.round(v * 1000) / 1000).toBe(v);
+        }
     });
 
     it("counts a fight with 0 of a stat in the mean", () => {

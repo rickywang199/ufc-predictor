@@ -39,8 +39,12 @@ export type AvgGrappling = Avg<(typeof GRAPPLING_COUNTS)[number], number> &
 
 const avgKey = <K extends string>(k: K) => `avg${k[0].toUpperCase()}${k.slice(1)}` as `avg${Capitalize<K>}`;
 
+// Averages are stored to 3 decimal places (e.g. 0.667, 45.333).
+const DECIMALS = 3;
+const round = (n: number) => Math.round(n * 10 ** DECIMALS) / 10 ** DECIMALS;
+
 function mean(values: number[]): number | null {
-    return values.length === 0 ? null : values.reduce((a, b) => a + b, 0) / values.length;
+    return values.length === 0 ? null : round(values.reduce((a, b) => a + b, 0) / values.length);
 }
 
 function averageBlock(
