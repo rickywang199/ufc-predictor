@@ -109,8 +109,8 @@ def get_avg_fighter_stats(conn, ufc_stats_ids=None) -> pd.DataFrame:
     return pd.read_sql(sqlalchemy.text(sql), conn, params=params)
 
 
-if __name__ == "__main__":
-    raw = load_raw()
+def main(refresh=False):
+    raw = load_raw(refresh=refresh)
 
     fighters = raw["fighters"]
     fights = raw["fight_results"]
@@ -132,3 +132,6 @@ if __name__ == "__main__":
     appearances = pd.concat([fights["ufcStatsId1"], fights["ufcStatsId2"]]).value_counts()
     fighters["n_fights"] = fighters["ufcStatsId"].map(appearances).fillna(0)
     print(f"%Fighters with zero fights: {(fighters['n_fights'] == 0).mean()}")
+
+if __name__ == "__main__":
+    main(refresh=True)
