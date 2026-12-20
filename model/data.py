@@ -23,6 +23,7 @@ def load_raw(refresh: bool = False) -> dict[str, pd.DataFrame]:
         "fighters": get_fighters,
         "fight_results": get_fight_results,
         "per_fight_stats": get_per_fight_stats,
+    "avg_fighter_stats": get_avg_fighter_stats,
     }
     paths = {name: CACHE / f"{name}.parquet" for name in getters}
 
@@ -40,7 +41,7 @@ def load_raw(refresh: bool = False) -> dict[str, pd.DataFrame]:
 
 def get_fighters(conn, ufc_stats_ids=None, include_current_elo=False) -> pd.DataFrame:
     """Fighter bio. Current Elo is serve-time only - it leaks in training."""
-    cols = '''"ufcStatsId", "fighterFirstName", "fighterLastName",
+    cols = ''' "id", "ufcStatsId", "fighterFirstName", "fighterLastName",
               "fighterHeight", "fighterArmReach", "fighterStance", "fighterDOB"'''
     if include_current_elo:
         cols += ', "totalElo", "strikingElo", "grapplingElo"'
@@ -90,22 +91,44 @@ def get_per_fight_stats(conn, ufc_stats_ids=None) -> pd.DataFrame:
 
     return pd.read_sql(sqlalchemy.text(sql), conn, params=params)
 
+def get_avg_fighter_stats(conn, ufc_stats_ids=None) -> pd.DataFrame:
+    sql = '''
+            SELECT a."fighterId", s."avgKd", s."avgSigStr", s."avgSigStrPct", s."avgTotalStr", s."avgHeadStr", s."avgBodyStr", s."avgLegStr", s."avgDistanceStr", s."avgClinchStr", s."avgGroundStr",
+                   s."avgSigStrAbsorbedPct", s."avgSigStrAbs", s."avgHeadAbs", s."avgBodyAbs", s."avgLegAbs", s."avgKdReceived",
+                   g."avgTd", g."avgTdPct", g."avgSubAtt", g."avgReversals", g."avgControlTimeSec", g."avgTdAbsorbed", g."avgTdDefPct", g."avgSubAttReceived",
+                   g."avgReversalsGiven", g."avgTimeControlled"
+            FROM "AvgFighterStats" a
+            JOIN "AvgStrikingStats"  s ON s."id" = a."avgStrikingStatsId"
+            JOIN "AvgGrapplingStats" g ON g."id" = a."avgGrapplingStatsId"
+            '''
+    params = {}
+    if ufc_stats_ids is not None:
+        sql += 'WHERE a."fighterId" = ANY(:ids)'
+        params["ids"] = list(ufc_stats_ids)
+
+    return pd.read_sql(sqlalchemy.text(sql), conn, params=params)
+
 
 if __name__ == "__main__":
     raw = load_raw()
 
     fighters = raw["fighters"]
     fights = raw["fight_results"]
-    stats = raw["per_fight_stats"]
+    per_fight_stats = raw["per_fight_stats"]
+    avg_fighter_stats = raw["avg_fighter_stats"]
 
     for name, df in raw.items():
         print(f"{name:16} {df.shape}")
 
     print()
-    print("stats rows per fight :", len(stats) / len(fights))
+    print("stats rows per fight :", len(per_fight_stats) / len(fights))
+    print("avg fighter stats rows per fighter :", len(avg_fighter_stats) / len(fighters))
     print("null pre-Elo         :", fights["fighter1PreElo"].isna().mean())
     print("null DOB             :", fighters["fighterDOB"].isna().mean())
     print("null reach           :", fighters["fighterArmReach"].isna().mean())
     print("date range           :", fights["fightDate"].min(), "->", fights["fightDate"].max())
     print()
     print(fights["fighterStatus1"].value_counts())
+    appearances = pd.concat([fights["ufcStatsId1"], fights["ufcStatsId2"]]).value_counts()
+    fighters["n_fights"] = fighters["ufcStatsId"].map(appearances).fillna(0)
+    print(f"%Fighters with zero fights: {(fighters['n_fights'] == 0).mean()}")
