@@ -34,7 +34,7 @@ describe('parsePerFightStats', () => {
     expect(fighter1Stats.grapplingStats.reversals).toBe(0);
     expect(fighter1Stats.grapplingStats.controlTimeSec).toBe(152);
     expect(fighter1Stats.grapplingStats.tdAbsorbed).toBe(0);
-    expect(fighter1Stats.grapplingStats.tdDefPct).toBe(0);
+    expect(fighter1Stats.grapplingStats.tdDefPct).toBe(1); // Gaethje 0% TD -> perfect defense
     expect(fighter1Stats.grapplingStats.subAttReceived).toBe(0);
     expect(fighter1Stats.grapplingStats.reversalsGiven).toBe(0);
     expect(fighter1Stats.grapplingStats.timeControlled).toBe(92);
@@ -101,7 +101,7 @@ describe('parsePerFightStats', () => {
     expect(fighter1Stats.grapplingStats.reversals).toBe(0);
     expect(fighter1Stats.grapplingStats.controlTimeSec).toBe(0);
     expect(fighter1Stats.grapplingStats.tdAbsorbed).toBe(0);
-    expect(fighter1Stats.grapplingStats.tdDefPct).toBe(0);
+    expect(fighter1Stats.grapplingStats.tdDefPct).toBe(1); // Gane 0% TD -> perfect defense
     expect(fighter1Stats.grapplingStats.subAttReceived).toBe(0);
     expect(fighter1Stats.grapplingStats.reversalsGiven).toBe(0);
     expect(fighter1Stats.grapplingStats.timeControlled).toBe(12);
@@ -138,7 +138,7 @@ describe('parsePerFightStats', () => {
     expect(fighter1Stats.grapplingStats.reversals).toBe(0);
     expect(fighter1Stats.grapplingStats.controlTimeSec).toBe(0);
     expect(fighter1Stats.grapplingStats.tdAbsorbed).toBe(0);
-    expect(fighter1Stats.grapplingStats.tdDefPct).toBe(0);
+    expect(fighter1Stats.grapplingStats.tdDefPct).toBe(1); // Abbott 0% TD -> perfect defense
     expect(fighter1Stats.grapplingStats.subAttReceived).toBe(0);
     expect(fighter1Stats.grapplingStats.reversalsGiven).toBe(0);
     expect(fighter1Stats.grapplingStats.timeControlled).toBe(0);
