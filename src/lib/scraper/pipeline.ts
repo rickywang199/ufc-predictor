@@ -356,3 +356,52 @@ export async function rebuildAllAverages() {
     ]);
     console.log(`Rebuilt averages for ${fighterStats.length} fighters from ${rows.length} per-fight rows.`);
 }
+
+//----------------------------------------------------------------------------------------------------
+// One-off backfill for the old tdDefPct bug in parsePerFightStats: when the opponent's TD% was 0%
+// (attempted takedowns, landed none) the scraper stored tdDefPct = 0 instead of 1 (perfect defense).
+// The opponent's tdPct is already in the DB, so the fix is an UPDATE, no re-scrape needed.
+//
+// Dry run by default: prints how many rows would change. Pass apply=true to write, which also
+// rebuilds the averages so avgTdDefPct picks up the fix. Safe to re-run: fixed rows no longer match.
+//----------------------------------------------------------------------------------------------------
+export async function backfillTdDefPct(apply = false) {
+    // Rows the bug produced: my tdDefPct is 0 but the opponent's tdPct in the same fight is 0.
+    const [{ broken }] = await prisma.$queryRaw<{ broken: bigint }[]>`
+        SELECT COUNT(*) AS broken
+        FROM "PerFightStats" me
+        JOIN "PerGrapplingStats" g  ON g."id"  = me."perGrapplingStatsId"
+        JOIN "PerFightStats"     opp ON opp."ufcFightId" = me."ufcFightId" AND opp."ufcStatsId" <> me."ufcStatsId"
+        JOIN "PerGrapplingStats" og ON og."id" = opp."perGrapplingStatsId"
+        WHERE og."tdPct" = 0 AND g."tdDefPct" = 0`;
+
+    // Sanity check: every row whose tdDefPct disagrees with 1 - opponent tdPct (null-aware).
+    // This should equal `broken`; if it's larger, something other than this bug is off too.
+    const [{ mismatched }] = await prisma.$queryRaw<{ mismatched: bigint }[]>`
+        SELECT COUNT(*) AS mismatched
+        FROM "PerFightStats" me
+        JOIN "PerGrapplingStats" g  ON g."id"  = me."perGrapplingStatsId"
+        JOIN "PerFightStats"     opp ON opp."ufcFightId" = me."ufcFightId" AND opp."ufcStatsId" <> me."ufcStatsId"
+        JOIN "PerGrapplingStats" og ON og."id" = opp."perGrapplingStatsId"
+        WHERE g."tdDefPct" IS DISTINCT FROM ROUND((1 - og."tdPct")::numeric, 2)::float8`;
+
+    console.log(`tdDefPct rows stored as 0 where the opponent went 0% on takedowns: ${broken}`);
+    console.log(`tdDefPct rows that disagree with 1 - opponent tdPct (should match above): ${mismatched}`);
+
+    if (!apply) {
+        console.log("Dry run, nothing written. Re-run with --apply to fix these rows and rebuild averages.");
+        return;
+    }
+
+    const updated = await prisma.$executeRaw`
+        UPDATE "PerGrapplingStats" g
+        SET "tdDefPct" = 1
+        FROM "PerFightStats" me
+        JOIN "PerFightStats"     opp ON opp."ufcFightId" = me."ufcFightId" AND opp."ufcStatsId" <> me."ufcStatsId"
+        JOIN "PerGrapplingStats" og ON og."id" = opp."perGrapplingStatsId"
+        WHERE g."id" = me."perGrapplingStatsId"
+          AND og."tdPct" = 0 AND g."tdDefPct" = 0`;
+    console.log(`Updated ${updated} PerGrapplingStats rows to tdDefPct = 1.`);
+
+    await rebuildAllAverages();
+}

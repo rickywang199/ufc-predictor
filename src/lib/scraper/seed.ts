@@ -29,6 +29,10 @@ const runners: Record<string, () => Promise<void>> = {
     await pipeline.rebuildAllAverages();
     console.log("Avg fighter/striking/grappling stats rebuilt")
   },
+  // One-off fix for tdDefPct stored as 0 on perfect-defense fights. Dry run unless --apply is passed.
+  backfillTdDefPct: async () => {
+    await pipeline.backfillTdDefPct(process.argv.includes("--apply"));
+  },
   // Full rebuild from scratch. Order is forced by the foreign keys: fighters
   // before fights, both before stats. Averages and elo both read per-fight
   // stats, so they run after it; elo last since the replay reads fights and
