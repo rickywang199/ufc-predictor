@@ -2,19 +2,18 @@
 
 ## Goal
 
-Give every fighter with enough data one **style**. KMeans finds 7 clusters, and
+Give every fighter with enough data one **style**. KMeans finds 6 clusters, and
 each cluster gets a name:
 
-| Style                 | Fighters  |
-|-----------------------|----------:|
-| Low-wrestling striker | 342       |
-| Volume striker        | 416       |
-| Power striker         | 257       |
-| Ground striker        | 166       |
-| Clinch fighter        | 199       |
-| Control wrestler      | 253       |
-| Submission grappler   | 203       |
-| **Total**             | **1,836** |
+| Style            | Fighters  |
+|------------------|----------:|
+| Power striker    | 289       |
+| Volume striker   | 394       |
+| Clinch fighter   | 202       |
+| Outside striker  | 378       |
+| Grappler         | 244       |
+| Control wrestler | 329       |
+| **Total**        | **1,836** |
 
 Fighters below the fight or strike minimum get `Unknown`.
 
@@ -67,7 +66,7 @@ depend on the opponent).
 
 - [x] Fit one pipeline: median imputer -> `StandardScaler` -> `KMeans`
 - [x] Drop fighters with under 30 total significant strikes (`avgSigStr` x fights)
-- [x] Use `n_clusters=7, n_init=200, random_state=42`
+- [x] Use `n_clusters=6, n_init=200, random_state=42`
 - [x] Cluster on the scaled features, not on the PCA output
 
 After the 3-fight filter only `avgTdPct` still has NaNs (57 fighters).
@@ -75,18 +74,20 @@ After the 3-fight filter only `avgTdPct` still has NaNs (57 fighters).
 ### 5. Name the clusters
 
 - [x] Review the median of each raw feature per cluster, plus typical fighters
-- [x] Name each cluster from its profile:
+- [x] Name each of the six clusters by its signature feature (median)
 
-| Style                 | Signature feature (median) | Fighters |
-|-----------------------|--------------------------|---------:|
-| Low-wrestling striker | lowest `avgTd`           | 342      |
-| Volume striker        | highest `avgSigStr`      | 416      |
-| Clinch fighter        | highest `clinch_share`   | 199      |
-| Power striker         | highest `avgKd`          | 257      |
-| Ground striker        | highest `ground_share`   | 166      |
-| Control wrestler      | highest `avgTd`          | 253      |
-| Submission grappler   | highest `avgSubAtt`      | 203      |
-| **Total**             |                          | **1,836** |
+| Style            | Signature feature      |
+|------------------|------------------------|
+| Power striker    | highest `avgKd`        |
+| Volume striker   | highest `avgSigStr`    |
+| Clinch fighter   | highest `clinch_share` |
+| Outside striker  | highest `leg_share`    |
+| Grappler         | highest `avgSubAtt`    |
+| Control wrestler | highest `avgTd`        |
+
+"Grappler" mixes submission fighters with some ground strikers.
+"Outside striker" has the highest typical leg share, but also the lowest accuracy
+and few takedowns. Not all of them kick a lot, so use `leg_kick_level` for that.
 
 KMeans numbers its clusters arbitrarily, and the numbers can change on every
 refit. The notebook looks names up by signature feature and stops if two names
@@ -101,7 +102,7 @@ There are no "Boxer" or "Kickboxer" styles: the stats record where a strike
 landed, not whether it was a punch or a kick.
 
 - [x] Add `leg_kick_level` (High / Medium / Low) to the stand-up groups:
-      Low-wrestling, Volume and Power striker. Everyone else is "Not rated"
+      Power, Volume and Outside striker. Everyone else is "Not rated"
 
 `leg_kick_level` is a separate label, not a clustering input. Its limits:
 
@@ -135,15 +136,16 @@ landed, not whether it was a punch or a kick.
 
 ## What the runs showed
 
-- **Restarts matter:** with the 30-strike minimum, `n_init=20` gave groups that
+- **Restarts matter:** at k=7 with the 30-strike minimum, `n_init=20` gave groups that
   depended on the seed (agreement as low as 0.46, 1.0 = identical).
   `n_init=200` brought it to 0.90-1.0.
-- **The strike minimum matters too:** minimums from 20 to 60 agree with each
+- **The strike minimum matters too:** at k=7, minimums from 20 to 60 agree with each
   other at only 0.45-0.73, so treat the styles as rough labels.
-- **Not cleanly separated:** the silhouette score is about 0.10 at k=7. An
-  earlier run without the strike minimum gave 0.09-0.13 for every k from 3 to 9. Styles blend into each other, so k=7 is
-  chosen because the groups can be named, not because the score demands it.
-  Expect borderline fighters.
+- **Six clusters, not seven:** refitting on a random 95% of fighters, k=7 agreed
+  with the full fit at a median of 0.67 (worst 0.49), against 0.91 (worst 0.81)
+  for k=6, over 12 refits each.
+- **Not cleanly separated:** the silhouette score is about 0.10 at k=6. Styles
+  blend into each other, so expect borderline fighters.
 - **`log1p` didn't help:** it lowered the silhouette and created a
   37-fighter cluster, so it is left out.
 
