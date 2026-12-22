@@ -2,22 +2,21 @@
 
 ## Goal
 
-Give every fighter with enough data a **primary class** and a **subclass**
-(e.g. Wrestler / Ground-and-pounder).
+Give every fighter with enough data one **style**. KMeans finds 7 clusters, and
+each cluster gets a name:
 
-One model, two levels: KMeans finds 7 subclasses, and a fixed mapping rolls
-them up into 5 primary classes. There is no second model.
+| Style                 | Fighters  |
+|-----------------------|----------:|
+| Low-wrestling striker | 342       |
+| Volume striker        | 416       |
+| Power striker         | 257       |
+| Ground striker        | 166       |
+| Clinch fighter        | 199       |
+| Control wrestler      | 253       |
+| Submission grappler   | 203       |
+| **Total**             | **1,836** |
 
-| Primary        | Subclasses                            | Fighters |
-|----------------|---------------------------------------|---------:|
-| Boxer          | Volume boxer, Power striker           | 748      |
-| Kickboxer      | Kicker / outside striker              | 332      |
-| Wrestler       | Control wrestler, Ground-and-pounder  | 415      |
-| Grappler       | Submission grappler                   | 194      |
-| Clinch fighter | Clinch fighter                        | 210      |
-| **Total**      |                                       | **1,899** |
-
-Fighters below the fight minimum get `Unknown` for both.
+Fighters below the fight or strike minimum get `Unknown`.
 
 ## Scope
 
@@ -66,93 +65,83 @@ depend on the opponent).
 
 ### 4. Impute, scale, cluster
 
-- [ ] Fit one pipeline: median imputer -> `StandardScaler` -> `KMeans`
-- [ ] Use `n_clusters=7, n_init=20, random_state=42`
-- [ ] Cluster on the scaled features, not on the PCA output
+- [x] Fit one pipeline: median imputer -> `StandardScaler` -> `KMeans`
+- [x] Drop fighters with under 30 total significant strikes (`avgSigStr` x fights)
+- [x] Use `n_clusters=7, n_init=200, random_state=42`
+- [x] Cluster on the scaled features, not on the PCA output
 
 After the 3-fight filter only `avgTdPct` still has NaNs (57 fighters).
 
 ### 5. Name the clusters
 
-- [ ] Print the median of each raw feature per cluster
-- [ ] Name each cluster from its medians, using this as a guide:
+- [x] Review the median of each raw feature per cluster, plus typical fighters
+- [x] Name each cluster from its profile:
 
-| Subclass                 | What to look for                                 |
-|--------------------------|--------------------------------------------------|
-| Volume boxer             | highest `avgSigStr`                              |
-| Power striker            | highest `avgKd`                                  |
-| Kicker / outside striker | highest `leg_share`, low `ground_share`          |
-| Control wrestler         | highest `avgTd` and `avgControlTimeSec`          |
-| Ground-and-pounder       | highest `ground_share`                           |
-| Submission grappler      | highest `avgSubAtt`                              |
-| Clinch fighter           | highest `clinch_share`                           |
+| Style                 | Signature feature (median) | Fighters |
+|-----------------------|--------------------------|---------:|
+| Low-wrestling striker | lowest `avgTd`           | 342      |
+| Volume striker        | highest `avgSigStr`      | 416      |
+| Clinch fighter        | highest `clinch_share`   | 199      |
+| Power striker         | highest `avgKd`          | 257      |
+| Ground striker        | highest `ground_share`   | 166      |
+| Control wrestler      | highest `avgTd`          | 253      |
+| Submission grappler   | highest `avgSubAtt`      | 203      |
+| **Total**             |                          | **1,836** |
 
 KMeans numbers its clusters arbitrarily, and the numbers can change on every
-refit. Redo the number -> name mapping after each fit; never assume it carries over.
+refit. The notebook looks names up by signature feature and stops if two names
+match one cluster. Review the profiles again after changing the data or settings.
 
-### 6. Roll up to primary classes
+### 6. Label the fighters
 
-- [ ] Map cluster number -> subclass -> primary:
+- [x] Map cluster number -> style with `CLUSTER_NAMES` from step 5
+- [x] Assert that `style` has no NaNs
 
-```python
-SUBCLASS_TO_PRIMARY = {
-    "Volume boxer": "Boxer",
-    "Power striker": "Boxer",
-    "Kicker / outside striker": "Kickboxer",
-    "Control wrestler": "Wrestler",
-    "Ground-and-pounder": "Wrestler",
-    "Submission grappler": "Grappler",
-    "Clinch fighter": "Clinch fighter",
-}
+There are no "Boxer" or "Kickboxer" styles: the stats record where a strike
+landed, not whether it was a punch or a kick.
 
-# CLUSTER_NAMES = {0: "...", 1: "...", ...}  filled in by hand in step 5
-result["subclass"] = result["cluster"].map(CLUSTER_NAMES)
-result["primary"] = result["subclass"].map(SUBCLASS_TO_PRIMARY)
-```
+- [x] Add `leg_kick_level` (High / Medium / Low) to the stand-up groups:
+      Low-wrestling, Volume and Power striker. Everyone else is "Not rated"
 
-- [ ] Assert that neither column has NaNs, which catches typos in names
+`leg_kick_level` is a separate label, not a clustering input. Its limits:
+
+- **The cut-offs are relative.** They are thirds of `leg_share` within the
+  stand-up groups, so they move whenever the data or clusters change. "High"
+  means high compared with other stand-up fighters.
+- **Kicks to the head and body are not captured.** "Low" means few leg strikes.
+  It does not mean the fighter mostly punches.
 
 ### 7. Plot
 
-- [ ] PCA to 2D on the scaled features, for display only
-- [ ] Colour by primary, use marker shape for subclass
-- [ ] Print the PCA loadings so the axes can be explained
+- [x] PCA to 2D on the scaled features, for display only
+- [x] Give each style its own colour and marker shape
+- [x] Print the PCA loadings so the axes can be explained
 
 ### 8. Check the result
 
 - [ ] Sizes are close to the table at the top
 - [ ] 10-15 fighters you know well land where you'd expect
-- [ ] Cross-tab primary class against each fighter's most common
+- [ ] Cross-tab style against each fighter's most common
       `fightWeightClass`. If they line up, the clusters are measuring size
 - [ ] Refit with a few other seeds and compare using `adjusted_rand_score`
-- [ ] Look at "Power striker" by hand. It is defined by knockdowns, not by
-      punching, so it may include kickers who don't belong under Boxer
+- [ ] Look at "Power striker" by hand. It is defined by knockdowns, so it mixes
+      punchers and kickers. `leg_kick_level` only partly separates them
 
 ### 9. Save
 
 - [ ] Move the working code from the notebook into `clusters.py`
 - [ ] Save the pipeline and `CLUSTER_NAMES` **together** with joblib
-- [ ] Write `ufcStatsId, subclass, primary` to `cache/fighter_styles.parquet`
+- [ ] Write `ufcStatsId, style, leg_kick_level` to `cache/fighter_styles.parquet`
 
-## What a trial run showed
+## What the runs showed
 
-Running steps 1-4 as written on the current cache gave 7 clusters that fit all
-7 subclass names. The sizes are close to the table but not identical:
-
-| Primary        | Table | Trial run |
-|----------------|------:|----------:|
-| Boxer          | 748   | 683       |
-| Kickboxer      | 332   | 358       |
-| Wrestler       | 415   | 466       |
-| Grappler       | 194   | 196       |
-| Clinch fighter | 210   | 196       |
-
-The table probably came from slightly different features or settings. Update it
-once the final run is chosen.
-
-- **Fairly stable:** other seeds agreed at 0.86-0.94 (1.0 = identical).
-- **Not cleanly separated:** the silhouette score is about 0.11 at k=7, and
-  0.09-0.13 for every k from 3 to 9. Styles blend into each other, so k=7 is
+- **Restarts matter:** with the 30-strike minimum, `n_init=20` gave groups that
+  depended on the seed (agreement as low as 0.46, 1.0 = identical).
+  `n_init=200` brought it to 0.90-1.0.
+- **The strike minimum matters too:** minimums from 20 to 60 agree with each
+  other at only 0.45-0.73, so treat the styles as rough labels.
+- **Not cleanly separated:** the silhouette score is about 0.10 at k=7. An
+  earlier run without the strike minimum gave 0.09-0.13 for every k from 3 to 9. Styles blend into each other, so k=7 is
   chosen because the groups can be named, not because the score demands it.
   Expect borderline fighters.
 - **`log1p` didn't help:** it lowered the silhouette and created a
