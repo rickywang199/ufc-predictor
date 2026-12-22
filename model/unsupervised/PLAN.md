@@ -34,7 +34,7 @@ See "Later" at the bottom.
 ### 2. Filter (done in clusters.ipynb)
 
 - [x] Keep fighters with 3+ fights: 2,778 -> 1,899
-- [ ] Fix the print label: 879 is the number *removed*, not the number with 3+ fights
+- [x] Fix the print label: 879 is the number *removed*, not the number with 3+ fights
 - [x] Fix the `'ufcStatsId' not in index` error. The cell overwrites
       `avg_fighter_stat_data`, so it fails when run twice. Leave that frame
       intact and put the features in a new one, `X`
@@ -120,19 +120,19 @@ landed, not whether it was a punch or a kick.
 
 ### 8. Check the result
 
-- [ ] Sizes are close to the table at the top
-- [ ] 10-15 fighters you know well land where you'd expect
-- [ ] Cross-tab style against each fighter's most common
+- [x] Sizes are close to the table at the top
+- [x] 10-15 fighters you know well land where you'd expect
+- [x] Cross-tab style against each fighter's most common
       `fightWeightClass`. If they line up, the clusters are measuring size
-- [ ] Refit with a few other seeds and compare using `adjusted_rand_score`
-- [ ] Look at "Power striker" by hand. It is defined by knockdowns, so it mixes
+- [x] Refit with a few other seeds and compare using `adjusted_rand_score`
+- [x] Look at "Power striker" by hand. It is defined by knockdowns, so it mixes
       punchers and kickers. `leg_kick_level` only partly separates them
 
 ### 9. Save
 
-- [ ] Move the working code from the notebook into `clusters.py`
-- [ ] Save the pipeline and `CLUSTER_NAMES` **together** with joblib
-- [ ] Write `ufcStatsId, style, leg_kick_level` to `cache/fighter_styles.parquet`
+- [x] Move the working code from the notebook into `clusters.py`
+- [x] Save the pipeline and `CLUSTER_NAMES` **together** with joblib
+- [x] Write `ufcStatsId, style, leg_kick_level` to `cache/fighter_styles.parquet`
 
 ## What the runs showed
 
@@ -146,6 +146,10 @@ landed, not whether it was a punch or a kick.
   for k=6, over 12 refits each.
 - **Not cleanly separated:** the silhouette score is about 0.10 at k=6. Styles
   blend into each other, so expect borderline fighters.
+- **Not just size, but partly era:** styles are only weakly linked to weight class
+  (Cramer's V 0.14) and a little more to debut year (0.22). Volume strikers are 1%
+  of fighters who debuted by 2005 and 31% since 2019. Per-fight averages may
+  explain some of that.
 - **`log1p` didn't help:** it lowered the silhouette and created a
   37-fighter cluster, so it is left out.
 
