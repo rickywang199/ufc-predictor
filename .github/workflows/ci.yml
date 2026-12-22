@@ -2,7 +2,7 @@ name: CI
                                                                                                                                     
 on:                                                                                                                               
   push:                                                                                                                           
-    branches: [main, scrape-ufc-data]                                                                                         
+    branches: [main, scraper, prediction-model ]                                                                                         
   pull_request:                                                                                                                   
     branches: [main]
                                                                                                                                   
@@ -25,6 +25,9 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      - name: Unit tests
+        run: npm run test:unit
 
       - name: Build                                                                                                               
         run: npm run build

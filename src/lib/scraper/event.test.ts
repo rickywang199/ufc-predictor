@@ -95,10 +95,10 @@ describe('parsePerFightStats', () =>{
     const fightUrl = 'http://ufcstats.com/event-details/6ceff86fae4f6b3b'; 
     const result = await parseFightStats(fightUrl);
 
-    expect(result).toHaveLength(8); // 15 fights on this card
+    expect(result).toHaveLength(8); // 8 fights on this card
 
     const event = result[0];
-    expect(event.fightName).toBe('Scott Ferrozz0 vs. David Abbott');
+    expect(event.fightName).toBe('Scott Ferrozzo vs. David Abbott');
     expect(event.fightId).toBe('9f6a7aee1fce539a');
     expect(event.fighter1Id).toBe('977081bc01197656');
     expect(event.fighter2Id).toBe('b361180739bed4b0');
@@ -107,9 +107,9 @@ describe('parsePerFightStats', () =>{
     expect(event.fightWeightClass).toBe('Open Weight Bout');
     expect(event.methodOfVictory).toBe('Decision - Unanimous');
     expect(event.roundsLasted).toBe(2);
-    expect(event.roundsScheduled).toBe(3);
-    expect(event.fightDescription).toBe('');
-  })
+    expect(event.roundsScheduled).toBe(1); // the page says "1 Rnd + OT"
+    expect(event.fightDescription).toBeNull(); // Details is blank
+  }, 60000)
 });
 
 
