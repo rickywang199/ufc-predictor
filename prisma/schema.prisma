@@ -105,7 +105,7 @@ model Fighter{
   // fighterNationality      String
   
   fighterClass            String?
-  fighterSubClass         String?
+  legKickLevel            String?
 
   fighterDOB              DateTime?
   fighterHeight           Float?

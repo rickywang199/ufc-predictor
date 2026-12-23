@@ -38,15 +38,21 @@ SIGNATURES = {
 STAND_UP = ["Power striker", "Volume striker", "Outside striker"]
 
 
-def load_stats() -> pd.DataFrame:
+def build_stats(fighters: pd.DataFrame, per_fight: pd.DataFrame, averages: pd.DataFrame) -> pd.DataFrame:
     """Career averages for every fighter, with their ufcStatsId and fight count."""
-    fighters = pd.read_parquet(CACHE / "fighters.parquet")
-    per_fight = pd.read_parquet(CACHE / "per_fight_stats.parquet")
-    stats = pd.read_parquet(CACHE / "avg_fighter_stats.parquet")
-
+    stats = averages.copy()
     stats["ufcStatsId"] = stats["fighterId"].map(fighters.set_index("id")["ufcStatsId"])
     stats["n_times"] = stats["ufcStatsId"].map(per_fight.groupby("ufcStatsId").size())
     return stats
+
+
+def load_stats() -> pd.DataFrame:
+    """build_stats() on the tables cached by model/data.py."""
+    return build_stats(
+        fighters=pd.read_parquet(CACHE / "fighters.parquet"),
+        per_fight=pd.read_parquet(CACHE / "per_fight_stats.parquet"),
+        averages=pd.read_parquet(CACHE / "avg_fighter_stats.parquet"),
+    )
 
 
 def has_enough_data(stats: pd.DataFrame) -> pd.Series:
