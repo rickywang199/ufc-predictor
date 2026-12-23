@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test": "vitest",
     "seed": "tsx src/lib/scraper/seed.ts",
-    "elo": "tsx src/lib/elo/run.ts"
+    "elo": "tsx src/lib/elo/run.ts",
+    "styles": "model/.venv/bin/python model/unsupervised/assign_styles.py"
   },
   "engines": {
     "node": ">=20.12"

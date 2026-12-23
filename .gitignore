@@ -61,9 +61,15 @@ model/*.pkl
 model/cache/
 # dataframe dumps written by features.py for eyeballing the data
 model/*.xlsx
-# cached data
-*.parquet
 
 # excel exports
 *.xlsx
 *.xls
+
+# local claude code settings
+.claude/settings.local.json
+
+# scraper run logs
+seedall.log
+# cached data
+*.parquet
