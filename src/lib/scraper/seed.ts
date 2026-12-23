@@ -45,25 +45,36 @@ const runners: Record<string, () => Promise<void>> = {
     await replayElo();
     await runners.verify();
   },
+  rebuildAllAverages: async () => {
+    await pipeline.rebuildAllAverages();
+    console.log("Avg fighter/striking/grappling stats rebuilt")
+  },
+  // One-off fix for tdDefPct stored as 0 on perfect-defense fights. Dry run unless --apply is passed.
+  backfillTdDefPct: async () => {
+    await pipeline.backfillTdDefPct(process.argv.includes("--apply"));
+  },
   // Full rebuild from scratch. Order is forced by the foreign keys: fighters
-  // before fights, both before stats. ELO runs last because the replay reads
-  // fights AND per-fight stats — running it earlier would compute the
-  // striking/grappling ratings from missing data without erroring.
+  // before fights, both before stats. Averages and elo both read per-fight
+  // stats, so they run after it; elo last since the replay reads fights and
+  // per-fight stats to write the pre-fight ratings.
   seedAll: async () => {
     await runners.insertAllFighters();
     await runners.insertAllFights();
     await runners.insertAllPerFightStats();
+    await runners.rebuildAllAverages();
     await replayElo();
-    console.log("Full seed complete: fighters -> fights -> stats -> elo");
+    console.log("Full seed complete: fighters -> fights -> stats -> averages -> elo");
     await runners.verify();
   },
   // Incremental version of seedAll, for after a new event. Use this rather than
-  // the individual sync runners, which leave ELO stale.
+  // the individual sync runners, which leave averages and ELO stale. Averages are a
+  // full rebuild (cheap: one read, three bulk inserts), same as the elo replay.
   syncAll: async () => {
     await runners.syncNewFightsAndFighters();
     await runners.syncNewPerFightStats();
+    await runners.rebuildAllAverages();
     await replayElo();
-    console.log("Sync complete: new fights, stats, and elo replayed");
+    console.log("Sync complete: new fights, stats, averages, and elo replayed");
     await runners.verify();
   }
 };

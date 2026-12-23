@@ -1,4 +1,4 @@
-import { fetchPage } from "./utils";
+import { fetchPage, absoluteUrl } from "./utils";
 
 interface PerStrikingStats {                                                                                                                                  
       kd: number                                                                                                                                                  
@@ -78,10 +78,11 @@ export async function parsePerFightStats(fightUrls: string): Promise<[FightStats
     const $ = await fetchPage(fightUrls)
 
     // Scrapes the fight stats page for each fight in the event and returns an array of FightStats for each fighter in each fight
-    $('tr.b-fight-details__table-row.b-fight-details__table-row__hover.js-fight-details-click').each((_,el) => {
-        const dataLink = $(el).attr('data-link')
-        if (dataLink){
-            statUrl.push(dataLink)
+    // Matches both the new (row-clickable/data-href) and old (js-fight-details-click/data-link) fight rows.
+    $('tr.row-clickable, tr.js-fight-details-click').each((_,el) => {
+        const link = $(el).attr('data-href') ?? $(el).attr('data-link')
+        if (link){
+            statUrl.push(absoluteUrl(link))
         }
     })
 
@@ -173,7 +174,7 @@ export async function parsePerFightStats(fightUrls: string): Promise<[FightStats
                 reversals: parseCount(statPair['Rev.'][0]),
                 controlTimeSec: parseTime(statPair['Ctrl'][0]),
                 tdAbsorbed: parseCount(statPair['Td'][1]),
-                tdDefPct: oppTdPct1 === null? null : oppTdPct1 === 0? 0 : Math.round((1 - oppTdPct1) * 100) / 100,
+                tdDefPct: oppTdPct1 === null ? null : Math.round((1 - oppTdPct1) * 100) / 100,
                 subAttReceived: parseCount(statPair['Sub. att'][1]),
                 reversalsGiven: parseCount(statPair['Rev.'][1]),
                 timeControlled: parseTime(statPair['Ctrl'][1]),
@@ -210,7 +211,7 @@ export async function parsePerFightStats(fightUrls: string): Promise<[FightStats
                 reversals: parseCount(statPair['Rev.'][1]),
                 controlTimeSec: parseTime(statPair['Ctrl'][1]),
                 tdAbsorbed: parseCount(statPair['Td'][0]),
-                tdDefPct: oppTdPct2 === null? null : oppTdPct2 === 0? 0 : Math.round((1 - oppTdPct2) * 100) / 100,
+                tdDefPct: oppTdPct2 === null ? null : Math.round((1 - oppTdPct2) * 100) / 100,
                 subAttReceived: parseCount(statPair['Sub. att'][0]),
                 reversalsGiven: parseCount(statPair['Rev.'][0]),
                 timeControlled: parseTime(statPair['Ctrl'][0]),

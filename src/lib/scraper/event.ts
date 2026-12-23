@@ -1,4 +1,4 @@
-import { fetchPage } from "./utils";
+import { fetchPage, absoluteUrl } from "./utils";
 import {fightStatus} from "@prisma/client";
 
 // const url = "http://ufcstats.com/statistics/events/completed?page=all"
@@ -55,12 +55,7 @@ export async function parseEventDetails(url: string = "http://ufcstats.com/stati
     $('a.b-link.b-link_style_black').each((_,el) => {
         eventNames.push($(el).text().trim())
         const href = $(el).attr('href')
-        if(href){
-            eventUrls.push(href)
-        }
-        else{
-            eventUrls.push('')
-        }
+        eventUrls.push(href ? absoluteUrl(href) : '')
     })
     //gets event dates
     $('span.b-statistics__date').each((_,el) => {
@@ -92,17 +87,15 @@ export async function parseEventDetails(url: string = "http://ufcstats.com/stati
 export async function parseFightStats(url: string): Promise<FightDetail []> {
     const fightUrls: string[] = []
 
-    const $ = await fetchPage(url, 'tr.b-fight-details__table-row.js-fight-details-click')
+    // ufcstats renamed the fight rows (js-fight-details-click/data-link -> row-clickable/data-href);
+    // match both so the old markup still works.
+    const FIGHT_ROW = 'tr.row-clickable, tr.js-fight-details-click'
+    const $ = await fetchPage(url, FIGHT_ROW)
 
     //gets the fight urls for each fight in the event
-    $('tr.b-fight-details__table-row.b-fight-details__table-row__hover.js-fight-details-click').each((_,el) => {
-        const dataLink = $(el).attr('data-link')
-        if (dataLink){
-            fightUrls.push(dataLink)
-        }
-        else{
-            fightUrls.push('')
-        }
+    $(FIGHT_ROW).each((_,el) => {
+        const link = $(el).attr('data-href') ?? $(el).attr('data-link')
+        fightUrls.push(link ? absoluteUrl(link) : '')
     })
 
     const fightDetails: FightDetail [] = []
